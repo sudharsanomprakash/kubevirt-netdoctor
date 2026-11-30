@@ -19,7 +19,7 @@ a simulated upstream switch. All 43 checks passed.
 | containerd | 2.x |
 | Kernel | 7.0.0-1017-gcp |
 
-The primary network was validated with Calico.
+The lab's primary network is flannel (`hack/lab/setup.sh`); Calico was the primary network on an earlier live cluster test, not part of this lab.
 
 ## CNI support levels
 

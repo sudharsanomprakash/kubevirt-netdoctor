@@ -26,7 +26,7 @@ early pre-release of what is validated today.
 | Directive area | Status | Notes |
 | --- | --- | --- |
 | Agent extensibility requirement | Done (design only, as required) | `docs/architecture-agents.md`; `internal/archtest` enforces a read-only engine; no remediation code |
-| 4.1 Kubernetes discovery | Mostly done | VM/VMI, launcher, Multus, NAD, migration state, capabilities. **Missing:** NetworkPolicy discovery |
+| 4.1 Kubernetes discovery | Mostly done | VM/VMI, launcher, Multus, NAD, migration state, capabilities, NetworkPolicies selecting the launcher pod (#26) |
 | 4.2 Host discovery | Partial | Links, bridges, VLANs, bonds, routes (all tables), neighbor tables, OVS. **Missing:** policy rules (`ip rule`), interface counters, sysctls, driver/offload/queue info |
 | 4.3 / 5.1–5.2 Kernel: drops, TCP | Done (validated live) | kfree_skb with reason and location; retransmit, resets, state; interface counts. **Missing:** RTT/congestion beyond srtt, TCP timeouts, fragmentation |
 | 5.3 UDP/DNS | Not started | |
@@ -43,7 +43,7 @@ early pre-release of what is validated today.
 | 12 CLI | Mostly done | inspect, topology, diagnose, trace, report, capabilities, version, `--fail-on`. **Missing:** `probe` |
 | 13 Host collector | Partial | Snapshot, trace, capabilities. **Missing:** snapshot comparison |
 | 14 Reporting | Mostly done | Text, JSON, DOT, Mermaid, bundles, redaction. **Missing:** evidence timeline, snapshot diff |
-| 15 Security | Partial | Read-only defaults, fixed command allowlist, redaction, archtest, Dependabot. **Missing:** written threat model, govulncheck/SAST in CI |
+| 15 Security | Partial | Read-only defaults, fixed command allowlist, redaction, archtest, Dependabot, CodeQL, secret scanning with push protection, a branch ruleset on `main`, private vulnerability reporting. govulncheck in review (#20); it already found GO-2026-6859 (fixed by moving to go1.26.11). **Missing:** written threat model |
 | 16 Tests | Partial | Unit, golden, fake cluster, netns, real-kernel eBPF, live KubeVirt lab (43/43). **Missing:** DNS, blackhole route, migration, performance suite beyond overhead |
 | 17 CI/CD | Mostly done | Lint, tests, BPF build, kernel tests, cross-compile, tag-driven release. **Missing:** vulnerability scanning, reproducibility check |
 | 18 Docs | Mostly done | README, CLI, eBPF, findings, CNI support, agents, lab. **Missing:** threat model, compatibility matrix page |
@@ -75,7 +75,7 @@ early pre-release of what is validated today.
 | Baseline tests on `main` (unit, golden, fake-cluster, race) | Done | `go test -race ./...` passes on `0355482` |
 | PR #8 (k8s.io 0.37.1 → 0.37.2) | Validated, awaiting owner merge | Builds; full race test suite passes locally; CI green |
 | OVS false-positive regression (older OVS CNI without `contPodUid`) | Done (synthetic) / Blocked (live) | Scenario tests `older OVS CNI without pod UIDs: *`; live re-run needs the owner's cluster |
-| v0.1.0 release | Blocked | Requires owner approval to tag and publish |
+| v0.1.0 release | Done | Published 2026-11-30 (pre-release); archives verified against checksums.txt, binary runs. Built with go1.26.10, affected by GO-2026-6859, so v0.1.1 rebuilds with go1.26.11 |
 
 ## Kernel observability (branch `feature/kernel-observability`, draft PR #9)
 
