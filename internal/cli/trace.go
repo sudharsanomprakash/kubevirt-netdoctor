@@ -59,14 +59,14 @@ Feed the result to 'diagnose --trace'.`,
 	}
 	o.addFlags(cmd)
 	cmd.Flags().DurationVar(&o.duration, "duration", ebpf.DefaultDuration, fmt.Sprintf("How long the node tracer records (at most %s)", ebpf.MaxDuration))
-	cmd.Flags().StringSliceVar(&o.events, "events", ebpf.AllGroups, "Event groups: drops, tcp, interfaces")
+	cmd.Flags().StringSliceVar(&o.events, "events", ebpf.AllGroups, "Event groups: drops, tcp, interfaces, sched")
 	cmd.Flags().StringVarP(&o.file, "file", "f", "", "Write the plan to this file (mode 0600)")
 	return cmd
 }
 
 func (o *traceOptions) run(ctx context.Context, args []string) error {
-	probe := ebpf.Options{Duration: o.duration, Events: o.events, Unfiltered: true}
-	if err := probe.Validate(); err != nil {
+	duration, events, err := ebpf.PlanOptions(o.duration, o.events)
+	if err != nil {
 		return err
 	}
 	ctx, cancel := o.withTimeout(ctx)
@@ -75,7 +75,7 @@ func (o *traceOptions) run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	plan, err := traceplan.Build(topo, probe.Events, probe.Duration, o.now())
+	plan, err := traceplan.Build(topo, events, duration, o.now())
 	if err != nil {
 		return err
 	}
@@ -152,6 +152,7 @@ type hostTraceOptions struct {
 	netns         string
 	interfaces    []string
 	addresses     []string
+	cgroups       []string
 	unfiltered    bool
 	maxEvents     int
 	ringBytes     int
@@ -170,7 +171,9 @@ as root (or with CAP_BPF and CAP_PERFMON), on a kernel with BTF.
 
 Hooks: skb:kfree_skb (drops with kernel drop reason), TCP retransmissions,
 resets sent/received and state changes, and per-interface packet counts at
-netif_receive_skb / net_dev_queue. Hooks missing from the kernel are skipped
+netif_receive_skb / net_dev_queue, and CPU scheduling (sched_wakeup,
+sched_switch): how long the VM's threads (vCPU, vhost-net) wait for a CPU
+and which cgroups preempt them. Hooks missing from the kernel are skipped
 and reported.
 
 Events are filtered in the kernel. With --plan (from 'kubectl netdoctor
@@ -180,14 +183,16 @@ namespace plus the VM's addresses, and each event is attributed:
   Correlated          matched an address that belongs only to the VM
   Ambiguous           matched an address other workloads can share
   Unattributed        node-wide trace (--unfiltered)
-Without a plan, give --interface and/or --address. Node-wide tracing needs
---unfiltered.
+CPU scheduling measurements are filtered to the launcher pod's cgroups
+(cgroup v2). Without a plan, give --interface, --address and/or --cgroup.
+Node-wide tracing needs --unfiltered.
 
 Memory is bounded by --ring-bytes; events that do not fit are counted as
 lost, and kernel counters stay exact. The trace records the measured CPU
 time of the BPF programs.`,
 		Example: `  kubectl-netdoctor host trace --plan web-01-plan.json --file web-01-trace.json
-  kubectl-netdoctor host trace --interface eth0 --address 192.0.2.10 --duration 10s --events drops`,
+  kubectl-netdoctor host trace --interface eth0 --address 192.0.2.10 --duration 10s --events drops
+  kubectl-netdoctor host trace --cgroup /kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod<uid>.slice --events sched`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return o.run(cmd.Context(), streams, env)
@@ -198,10 +203,11 @@ time of the BPF programs.`,
 	f.StringVar(&o.nodeName, "node-name", "", "Kubernetes node name to record (defaults to the plan's node or the hostname)")
 	f.BoolVar(&o.allowMismatch, "allow-node-name-mismatch", false, "Allow a node name that differs from this host's name")
 	f.DurationVar(&o.duration, "duration", 0, fmt.Sprintf("Recording time (default: the plan's, or %s; at most %s)", ebpf.DefaultDuration, ebpf.MaxDuration))
-	f.StringSliceVar(&o.events, "events", nil, "Event groups: drops, tcp, interfaces (default: the plan's, or all)")
+	f.StringSliceVar(&o.events, "events", nil, "Event groups: drops, tcp, interfaces, sched (default: the plan's, or all)")
 	f.StringVar(&o.netns, "netns", "", "Network namespace path for --interface (default: this process's)")
 	f.StringSliceVar(&o.interfaces, "interface", nil, "Interface to filter on (repeatable)")
 	f.StringSliceVar(&o.addresses, "address", nil, "IP address to filter on, as source or destination (repeatable)")
+	f.StringSliceVar(&o.cgroups, "cgroup", nil, "Cgroup v2 path (relative to the cgroup2 mount) whose tasks the sched group measures, with its descendants (repeatable)")
 	f.BoolVar(&o.unfiltered, "unfiltered", false, "Trace node-wide without a filter; events are unattributed")
 	f.IntVar(&o.maxEvents, "max-events", ebpf.DefaultMaxEvents, "Maximum events to record; more are counted, not stored")
 	f.IntVar(&o.ringBytes, "ring-bytes", ebpf.DefaultRingBytes, "Kernel ring buffer size in bytes (power of two)")
@@ -251,6 +257,7 @@ func (o *hostTraceOptions) run(ctx context.Context, streams genericiooptions.IOS
 	}
 	meta.NodeName = o.nodeName
 
+	var notes []string
 	if plan != nil {
 		pn, err := env.Tracer.FindPodNetns(plan.PodUID)
 		if err != nil {
@@ -263,6 +270,23 @@ func (o *hostTraceOptions) run(ctx context.Context, streams genericiooptions.IOS
 		launcherNetns = pn.ID
 		opts.Interfaces = append(opts.Interfaces, ifs...)
 		opts.Addresses = append(opts.Addresses, plan.Filters()...)
+		if wantsSched(opts.Events) {
+			cgs, err := env.Tracer.FindPodCgroups(plan.PodUID)
+			if err != nil {
+				// CPU scheduling is optional evidence: trace the rest.
+				opts.Events = withoutGroup(opts.Events, ebpf.GroupSched)
+				notes = append(notes, "CPU scheduling not measured: "+err.Error())
+			} else {
+				opts.Cgroups = append(opts.Cgroups, cgs...)
+			}
+		}
+	}
+	for _, path := range o.cgroups {
+		cgs, err := env.Tracer.ResolveCgroup(path)
+		if err != nil {
+			return err
+		}
+		opts.Cgroups = append(opts.Cgroups, cgs...)
 	}
 	for _, name := range o.interfaces {
 		f, err := env.Tracer.ResolveInterface(o.netns, name)
@@ -285,12 +309,13 @@ func (o *hostTraceOptions) run(ctx context.Context, streams genericiooptions.IOS
 	// Ctrl-C ends the trace early but still writes what was recorded.
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	_, _ = fmt.Fprintf(streams.ErrOut, "tracing %s for %s on %d interface(s) and %d address(es)...\n",
-		strings.Join(opts.Events, ","), opts.Duration, len(opts.Interfaces), len(opts.Addresses))
+	_, _ = fmt.Fprintf(streams.ErrOut, "tracing %s for %s on %d interface(s), %d address(es) and %d cgroup(s)...\n",
+		strings.Join(opts.Events, ","), opts.Duration, len(opts.Interfaces), len(opts.Addresses), len(opts.Cgroups))
 	tr, err := env.Tracer.Run(ctx, opts, meta)
 	if err != nil {
 		return err
 	}
+	tr.Limitations = append(tr.Limitations, notes...)
 	if plan != nil {
 		tr.LauncherNetns = launcherNetns
 		traceplan.Attribute(tr, launcherNetns, plan.Addresses)
@@ -308,8 +333,40 @@ func (o *hostTraceOptions) run(ctx context.Context, streams genericiooptions.IOS
 	c := tr.Counters
 	_, _ = fmt.Fprintf(streams.ErrOut, "recorded %d event(s): %d drop(s), %d retransmit(s), %d reset(s) sent, %d received; %d lost, %d over limit; BPF CPU time %.4f%% of one core\n",
 		len(tr.Events), c.Drops, c.TCPRetransmits, c.TCPResetsSent, c.TCPResetsRecv, c.LostEvents, c.SuppressedEvents, tr.Overhead.CPUPercentOne)
+	if st := tr.Sched; st != nil {
+		for _, rc := range st.Classes {
+			_, _ = fmt.Fprintf(streams.ErrOut, "cpu wait (%s threads): %d wakeups, p50 <= %d us, p99 <= %d us, max %.0f us\n",
+				rc.Class, rc.Samples, rc.P50LeMicro, rc.P99LeMicro, rc.MaxMicros)
+		}
+		_, _ = fmt.Fprintf(streams.ErrOut, "preempted %d time(s) while runnable\n", st.Preempted)
+	}
 	for _, l := range tr.Limitations {
 		_, _ = fmt.Fprintf(streams.ErrOut, "note: %s\n", l)
 	}
 	return nil
+}
+
+func wantsSched(groups []string) bool {
+	if len(groups) == 0 {
+		return true // the default is every group
+	}
+	for _, g := range groups {
+		if g == ebpf.GroupSched {
+			return true
+		}
+	}
+	return false
+}
+
+func withoutGroup(groups []string, drop string) []string {
+	if len(groups) == 0 {
+		groups = ebpf.AllGroups
+	}
+	var out []string
+	for _, g := range groups {
+		if g != drop {
+			out = append(out, g)
+		}
+	}
+	return out
 }

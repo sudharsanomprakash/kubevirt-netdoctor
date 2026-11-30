@@ -63,13 +63,14 @@ type TraceInfo struct {
 	Summary   traceplan.Summary `json:"summary"`
 	Counters  ebpf.Counters     `json:"counters"`
 	Overhead  ebpf.Overhead     `json:"overhead"`
+	Sched     *ebpf.SchedStats  `json:"sched,omitempty"`
 }
 
 // SetTrace records the trace in the report and widens its scope.
 func (r *Report) SetTrace(tr *ebpf.Trace, used bool) {
 	r.Trace = &TraceInfo{
 		NodeName: tr.NodeName, StartedAt: tr.StartedAt, EndedAt: tr.EndedAt, Used: used,
-		Events: len(tr.Events), Summary: traceplan.Summarize(tr), Counters: tr.Counters, Overhead: tr.Overhead,
+		Events: len(tr.Events), Summary: traceplan.Summarize(tr), Counters: tr.Counters, Overhead: tr.Overhead, Sched: tr.Sched,
 	}
 	if used {
 		r.Summary.Scope += fmt.Sprintf(" A kernel trace of node %s from %s to %s was included; it shows kernel events in that window only.", tr.NodeName, tr.StartedAt, tr.EndedAt)

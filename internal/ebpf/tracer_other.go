@@ -38,3 +38,9 @@ func ListInterfaces(string) ([]InterfaceFilter, error) { return nil, ErrUnsuppor
 func ProbeCapabilities(bool) NodeCapabilities {
 	return NodeCapabilities{Tracing: CapUnavailable, Checks: []Capability{{Name: "operating system", Status: CapUnavailable, Detail: ErrUnsupported.Error()}}}
 }
+
+// FindPodCgroups is unsupported outside Linux.
+func FindPodCgroups(string) ([]CgroupFilter, error) { return nil, ErrUnsupported }
+
+// ResolveCgroup is unsupported outside Linux.
+func ResolveCgroup(string) ([]CgroupFilter, error) { return nil, ErrUnsupported }

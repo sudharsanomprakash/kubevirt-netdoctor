@@ -99,6 +99,7 @@ switch, bond and bridges are not persistent.
 | I | none: trace of the live virt-launcher pod | Launcher netns found from the pod cgroup; packets counted on its interfaces; `diagnose --trace` uses the trace |
 | J | uplink VLAN removed during a trace | Records which kernel drops are observed (informational) |
 | K | none | Redacted `report` bundle contains no VM addresses |
+| L | CPU-burning pod on every CPU | vm-bridge's vCPU run-queue latency measured; the noisy pod named as a preemptor; `TRACE_NOISY_NEIGHBOR` |
 
 After every fault the runner reverts it and re-checks the baseline.
 

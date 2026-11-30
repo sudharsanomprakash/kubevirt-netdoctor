@@ -93,3 +93,36 @@ ffffffff81300000 D some_data
 }
 
 func mustAddr(s string) netip.Addr { return netip.MustParseAddr(s) }
+
+func TestRunqClassPercentiles(t *testing.T) {
+	hist := make([]uint64, 32)
+	hist[0] = 50 // [0,2) us
+	hist[6] = 40 // [64,128) us
+	hist[12] = 9 // [4096,8192) us
+	hist[13] = 1 // [8192,16384) us
+	rc := runqClass(ClassVCPU, hist, 100, 100*500_000, 9_000_000)
+	if rc.P50LeMicro != 2 || rc.P90LeMicro != 128 || rc.P99LeMicro != 8192 {
+		t.Errorf("percentiles p50=%d p90=%d p99=%d", rc.P50LeMicro, rc.P90LeMicro, rc.P99LeMicro)
+	}
+	if rc.AvgMicros != 500 || rc.MaxMicros != 9000 || len(rc.Histogram) != 4 || rc.Histogram[2].LeMicros != 8192 {
+		t.Errorf("summary %+v", rc)
+	}
+	empty := runqClass(ClassVhost, make([]uint64, 32), 0, 0, 0)
+	if empty.P99LeMicro != 0 || len(empty.Histogram) != 0 {
+		t.Errorf("empty %+v", empty)
+	}
+}
+
+func TestPodUIDFromCgroup(t *testing.T) {
+	cases := map[string]string{
+		"/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod1a6d1f0e_0000_4000_8000_000000000003.slice/cri-containerd-abc.scope": "1a6d1f0e-0000-4000-8000-000000000003",
+		"/kubepods/besteffort/pod1a6d1f0e-0000-4000-8000-000000000003/abc":                                                                   "1a6d1f0e-0000-4000-8000-000000000003",
+		"/system.slice/sshd.service": "",
+		"/":                          "",
+	}
+	for in, want := range cases {
+		if got := podUIDFromCgroup(in); got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+}

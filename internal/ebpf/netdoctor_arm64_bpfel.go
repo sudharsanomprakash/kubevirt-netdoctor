@@ -60,6 +60,20 @@ type netdoctorIfstatkey struct {
 	Dir     uint32
 }
 
+type netdoctorPreemptkey struct {
+	_      structs.HostLayout
+	Cgroup uint64
+	Class  uint32
+	Pad    uint32
+}
+
+type netdoctorRunqstat struct {
+	_     structs.HostLayout
+	Count uint64
+	SumNs uint64
+	MaxNs uint64
+}
+
 // Names of all BPF objects in the ELF.
 //
 // Used for safe lookups in a Collection or CollectionSpec.
@@ -67,22 +81,33 @@ const (
 	netdoctorMapCounters            = "counters"
 	netdoctorMapEvents              = "events"
 	netdoctorMapFilterAddrs         = "filter_addrs"
+	netdoctorMapFilterCgroups       = "filter_cgroups"
 	netdoctorMapFilterIfaces        = "filter_ifaces"
 	netdoctorMapIfaceStats          = "iface_stats"
+	netdoctorMapPreemptors          = "preemptors"
+	netdoctorMapRunqHist            = "runq_hist"
+	netdoctorMapRunqStart           = "runq_start"
+	netdoctorMapRunqStats           = "runq_stats"
 	netdoctorProgOnInetSockSetState = "on_inet_sock_set_state"
 	netdoctorProgOnKfreeSkb         = "on_kfree_skb"
 	netdoctorProgOnNetDevQueue      = "on_net_dev_queue"
 	netdoctorProgOnNetifReceiveSkb  = "on_netif_receive_skb"
+	netdoctorProgOnSchedSwitch      = "on_sched_switch"
+	netdoctorProgOnSchedWakeup      = "on_sched_wakeup"
+	netdoctorProgOnSchedWakeupNew   = "on_sched_wakeup_new"
 	netdoctorProgOnTcpReceiveReset  = "on_tcp_receive_reset"
 	netdoctorProgOnTcpRetransmit    = "on_tcp_retransmit"
 	netdoctorProgOnTcpSendReset     = "on_tcp_send_reset"
 	netdoctorVarCfgEventMask        = "cfg_event_mask"
 	netdoctorVarCfgFilterAddr       = "cfg_filter_addr"
+	netdoctorVarCfgFilterCgroup     = "cfg_filter_cgroup"
 	netdoctorVarCfgFilterIfindex    = "cfg_filter_ifindex"
 	netdoctorVarCfgReasonConsumed   = "cfg_reason_consumed"
 	netdoctorVarCfgReasonNotDropped = "cfg_reason_not_dropped"
 	netdoctorVarCfgUnfiltered       = "cfg_unfiltered"
 	netdoctorVarUnusedEvent         = "unused_event"
+	netdoctorVarUnusedPreemptkey    = "unused_preemptkey"
+	netdoctorVarUnusedRunqstat      = "unused_runqstat"
 )
 
 // loadNetdoctor returns the embedded CollectionSpec for netdoctor.
@@ -131,6 +156,9 @@ type netdoctorProgramSpecs struct {
 	OnKfreeSkb         *ebpf.ProgramSpec `ebpf:"on_kfree_skb"`
 	OnNetDevQueue      *ebpf.ProgramSpec `ebpf:"on_net_dev_queue"`
 	OnNetifReceiveSkb  *ebpf.ProgramSpec `ebpf:"on_netif_receive_skb"`
+	OnSchedSwitch      *ebpf.ProgramSpec `ebpf:"on_sched_switch"`
+	OnSchedWakeup      *ebpf.ProgramSpec `ebpf:"on_sched_wakeup"`
+	OnSchedWakeupNew   *ebpf.ProgramSpec `ebpf:"on_sched_wakeup_new"`
 	OnTcpReceiveReset  *ebpf.ProgramSpec `ebpf:"on_tcp_receive_reset"`
 	OnTcpRetransmit    *ebpf.ProgramSpec `ebpf:"on_tcp_retransmit"`
 	OnTcpSendReset     *ebpf.ProgramSpec `ebpf:"on_tcp_send_reset"`
@@ -140,11 +168,16 @@ type netdoctorProgramSpecs struct {
 //
 // It can be passed ebpf.CollectionSpec.Assign.
 type netdoctorMapSpecs struct {
-	Counters     *ebpf.MapSpec `ebpf:"counters"`
-	Events       *ebpf.MapSpec `ebpf:"events"`
-	FilterAddrs  *ebpf.MapSpec `ebpf:"filter_addrs"`
-	FilterIfaces *ebpf.MapSpec `ebpf:"filter_ifaces"`
-	IfaceStats   *ebpf.MapSpec `ebpf:"iface_stats"`
+	Counters      *ebpf.MapSpec `ebpf:"counters"`
+	Events        *ebpf.MapSpec `ebpf:"events"`
+	FilterAddrs   *ebpf.MapSpec `ebpf:"filter_addrs"`
+	FilterCgroups *ebpf.MapSpec `ebpf:"filter_cgroups"`
+	FilterIfaces  *ebpf.MapSpec `ebpf:"filter_ifaces"`
+	IfaceStats    *ebpf.MapSpec `ebpf:"iface_stats"`
+	Preemptors    *ebpf.MapSpec `ebpf:"preemptors"`
+	RunqHist      *ebpf.MapSpec `ebpf:"runq_hist"`
+	RunqStart     *ebpf.MapSpec `ebpf:"runq_start"`
+	RunqStats     *ebpf.MapSpec `ebpf:"runq_stats"`
 }
 
 // netdoctorVariableSpecs contains global variables before they are loaded into the kernel.
@@ -153,11 +186,14 @@ type netdoctorMapSpecs struct {
 type netdoctorVariableSpecs struct {
 	CfgEventMask        *ebpf.VariableSpec `ebpf:"cfg_event_mask"`
 	CfgFilterAddr       *ebpf.VariableSpec `ebpf:"cfg_filter_addr"`
+	CfgFilterCgroup     *ebpf.VariableSpec `ebpf:"cfg_filter_cgroup"`
 	CfgFilterIfindex    *ebpf.VariableSpec `ebpf:"cfg_filter_ifindex"`
 	CfgReasonConsumed   *ebpf.VariableSpec `ebpf:"cfg_reason_consumed"`
 	CfgReasonNotDropped *ebpf.VariableSpec `ebpf:"cfg_reason_not_dropped"`
 	CfgUnfiltered       *ebpf.VariableSpec `ebpf:"cfg_unfiltered"`
 	UnusedEvent         *ebpf.VariableSpec `ebpf:"unused_event"`
+	UnusedPreemptkey    *ebpf.VariableSpec `ebpf:"unused_preemptkey"`
+	UnusedRunqstat      *ebpf.VariableSpec `ebpf:"unused_runqstat"`
 }
 
 // netdoctorObjects contains all objects after they have been loaded into the kernel.
@@ -180,11 +216,16 @@ func (o *netdoctorObjects) Close() error {
 //
 // It can be passed to loadNetdoctorObjects or ebpf.CollectionSpec.LoadAndAssign.
 type netdoctorMaps struct {
-	Counters     *ebpf.Map `ebpf:"counters"`
-	Events       *ebpf.Map `ebpf:"events"`
-	FilterAddrs  *ebpf.Map `ebpf:"filter_addrs"`
-	FilterIfaces *ebpf.Map `ebpf:"filter_ifaces"`
-	IfaceStats   *ebpf.Map `ebpf:"iface_stats"`
+	Counters      *ebpf.Map `ebpf:"counters"`
+	Events        *ebpf.Map `ebpf:"events"`
+	FilterAddrs   *ebpf.Map `ebpf:"filter_addrs"`
+	FilterCgroups *ebpf.Map `ebpf:"filter_cgroups"`
+	FilterIfaces  *ebpf.Map `ebpf:"filter_ifaces"`
+	IfaceStats    *ebpf.Map `ebpf:"iface_stats"`
+	Preemptors    *ebpf.Map `ebpf:"preemptors"`
+	RunqHist      *ebpf.Map `ebpf:"runq_hist"`
+	RunqStart     *ebpf.Map `ebpf:"runq_start"`
+	RunqStats     *ebpf.Map `ebpf:"runq_stats"`
 }
 
 func (m *netdoctorMaps) Close() error {
@@ -192,8 +233,13 @@ func (m *netdoctorMaps) Close() error {
 		m.Counters,
 		m.Events,
 		m.FilterAddrs,
+		m.FilterCgroups,
 		m.FilterIfaces,
 		m.IfaceStats,
+		m.Preemptors,
+		m.RunqHist,
+		m.RunqStart,
+		m.RunqStats,
 	)
 }
 
@@ -203,11 +249,14 @@ func (m *netdoctorMaps) Close() error {
 type netdoctorVariables struct {
 	CfgEventMask        *ebpf.Variable `ebpf:"cfg_event_mask"`
 	CfgFilterAddr       *ebpf.Variable `ebpf:"cfg_filter_addr"`
+	CfgFilterCgroup     *ebpf.Variable `ebpf:"cfg_filter_cgroup"`
 	CfgFilterIfindex    *ebpf.Variable `ebpf:"cfg_filter_ifindex"`
 	CfgReasonConsumed   *ebpf.Variable `ebpf:"cfg_reason_consumed"`
 	CfgReasonNotDropped *ebpf.Variable `ebpf:"cfg_reason_not_dropped"`
 	CfgUnfiltered       *ebpf.Variable `ebpf:"cfg_unfiltered"`
 	UnusedEvent         *ebpf.Variable `ebpf:"unused_event"`
+	UnusedPreemptkey    *ebpf.Variable `ebpf:"unused_preemptkey"`
+	UnusedRunqstat      *ebpf.Variable `ebpf:"unused_runqstat"`
 }
 
 // netdoctorPrograms contains all programs after they have been loaded into the kernel.
@@ -218,6 +267,9 @@ type netdoctorPrograms struct {
 	OnKfreeSkb         *ebpf.Program `ebpf:"on_kfree_skb"`
 	OnNetDevQueue      *ebpf.Program `ebpf:"on_net_dev_queue"`
 	OnNetifReceiveSkb  *ebpf.Program `ebpf:"on_netif_receive_skb"`
+	OnSchedSwitch      *ebpf.Program `ebpf:"on_sched_switch"`
+	OnSchedWakeup      *ebpf.Program `ebpf:"on_sched_wakeup"`
+	OnSchedWakeupNew   *ebpf.Program `ebpf:"on_sched_wakeup_new"`
 	OnTcpReceiveReset  *ebpf.Program `ebpf:"on_tcp_receive_reset"`
 	OnTcpRetransmit    *ebpf.Program `ebpf:"on_tcp_retransmit"`
 	OnTcpSendReset     *ebpf.Program `ebpf:"on_tcp_send_reset"`
@@ -229,6 +281,9 @@ func (p *netdoctorPrograms) Close() error {
 		p.OnKfreeSkb,
 		p.OnNetDevQueue,
 		p.OnNetifReceiveSkb,
+		p.OnSchedSwitch,
+		p.OnSchedWakeup,
+		p.OnSchedWakeupNew,
 		p.OnTcpReceiveReset,
 		p.OnTcpRetransmit,
 		p.OnTcpSendReset,

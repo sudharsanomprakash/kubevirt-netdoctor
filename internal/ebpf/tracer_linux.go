@@ -31,6 +31,7 @@ const (
 	maskDrops = 1 << 0
 	maskTCP   = 1 << 1
 	maskIface = 1 << 2
+	maskSched = 1 << 3
 
 	cDrop          = 0
 	cTCPRetransmit = 1
@@ -38,7 +39,11 @@ const (
 	cTCPResetTx    = 3
 	cTCPState      = 4
 	cRingbufLost   = 5
-	cMax           = 6
+	cSchedSamples  = 6
+	cSchedPreempt  = 7
+	cSchedVolunt   = 8
+	cMax           = 9
+	nBucket        = 32
 )
 
 // programGroups maps each kernel program to the event group that needs it.
@@ -50,6 +55,9 @@ var programGroups = map[string]string{
 	"on_inet_sock_set_state": GroupTCP,
 	"on_netif_receive_skb":   GroupInterfaces,
 	"on_net_dev_queue":       GroupInterfaces,
+	"on_sched_wakeup":        GroupSched,
+	"on_sched_wakeup_new":    GroupSched,
+	"on_sched_switch":        GroupSched,
 }
 
 // Meta is caller-supplied context recorded in the trace.
@@ -140,6 +148,8 @@ func Run(ctx context.Context, opts Options, meta Meta) (*Trace, error) {
 			mask |= maskTCP
 		case GroupInterfaces:
 			mask |= maskIface
+		case GroupSched:
+			mask |= maskSched
 		}
 	}
 
@@ -165,6 +175,7 @@ func Run(ctx context.Context, opts Options, meta Meta) (*Trace, error) {
 		"cfg_filter_ifindex":     b2u(len(opts.Interfaces) > 0),
 		"cfg_filter_addr":        b2u(len(opts.Addresses) > 0),
 		"cfg_unfiltered":         b2u(opts.Unfiltered),
+		"cfg_filter_cgroup":      b2u(len(opts.Cgroups) > 0),
 	} {
 		if err := set(name, v); err != nil {
 			return nil, err
@@ -192,6 +203,13 @@ func Run(ctx context.Context, opts Options, meta Meta) (*Trace, error) {
 		k := netdoctorAddrkey{Addr: AddrKey(a)}
 		if err := coll.Maps["filter_addrs"].Put(k, uint8(1)); err != nil {
 			return nil, fmt.Errorf("populating the address filter: %w", err)
+		}
+	}
+	targetCgroups := map[uint64]bool{}
+	for _, c := range opts.Cgroups {
+		targetCgroups[c.ID] = true
+		if err := coll.Maps["filter_cgroups"].Put(c.ID, uint8(1)); err != nil {
+			return nil, fmt.Errorf("populating the cgroup filter: %w", err)
 		}
 	}
 
@@ -352,7 +370,76 @@ func Run(ctx context.Context, opts Options, meta Meta) (*Trace, error) {
 		return nil, err
 	}
 	tr.Ifaces = ifs
+
+	if opts.has(GroupSched) && status["on_sched_switch"] != nil && status["on_sched_switch"].Attached {
+		st, err := readSched(coll, c, targetCgroups)
+		if err != nil {
+			return nil, err
+		}
+		tr.Sched = st
+		tr.Filter.Cgroups = opts.Cgroups
+		if c[cSchedSamples] == 0 {
+			tr.Limitations = append(tr.Limitations, "no run-queue latency samples: the traced cgroups' threads did not wake or get preempted during the trace")
+		}
+		tr.Limitations = append(tr.Limitations, "run-queue latency starts at wakeup or involuntary preemption; time after a voluntary yield is not measured")
+	}
 	return tr, nil
+}
+
+// readSched collects run-queue latency and preemption statistics.
+func readSched(coll *ebpf.Collection, c [cMax]uint64, targets map[uint64]bool) (*SchedStats, error) {
+	st := &SchedStats{Preempted: c[cSchedPreempt], Voluntary: c[cSchedVolunt], Classes: []RunqClass{}, Preemptors: []Preemptor{}}
+	for ci, name := range classNames {
+		hist := make([]uint64, nBucket)
+		for b := 0; b < nBucket; b++ {
+			var per []uint64
+			if err := coll.Maps["runq_hist"].Lookup(uint32(ci*nBucket+b), &per); err != nil {
+				return nil, fmt.Errorf("reading run-queue histogram: %w", err)
+			}
+			for _, v := range per {
+				hist[b] += v
+			}
+		}
+		var per []netdoctorRunqstat
+		if err := coll.Maps["runq_stats"].Lookup(uint32(ci), &per); err != nil {
+			return nil, fmt.Errorf("reading run-queue totals: %w", err)
+		}
+		var count, sum, maxNs uint64
+		for _, v := range per {
+			count += v.Count
+			sum += v.SumNs
+			if v.MaxNs > maxNs {
+				maxNs = v.MaxNs
+			}
+		}
+		if count > 0 {
+			st.Classes = append(st.Classes, runqClass(name, hist, count, sum, maxNs))
+		}
+	}
+	paths := cgroupPaths()
+	var k netdoctorPreemptkey
+	var n uint64
+	it := coll.Maps["preemptors"].Iterate()
+	for it.Next(&k, &n) {
+		p := Preemptor{CgroupID: k.Cgroup, Count: n, SameTarget: targets[k.Cgroup], TargetClass: ClassOther}
+		if int(k.Class) < len(classNames) {
+			p.TargetClass = classNames[k.Class]
+		}
+		p.Path = paths[k.Cgroup]
+		p.PodUID = podUIDFromCgroup(p.Path)
+		st.Preemptors = append(st.Preemptors, p)
+	}
+	if err := it.Err(); err != nil {
+		return nil, fmt.Errorf("reading preemptors: %w", err)
+	}
+	sort.Slice(st.Preemptors, func(i, j int) bool {
+		a, b := st.Preemptors[i], st.Preemptors[j]
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		return a.CgroupID < b.CgroupID
+	})
+	return st, nil
 }
 
 func decodeEvent(b []byte, ev *netdoctorEvent) error {

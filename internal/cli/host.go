@@ -28,6 +28,8 @@ type HostEnv struct {
 type TracerEnv struct {
 	Run              func(context.Context, ebpf.Options, ebpf.Meta) (*ebpf.Trace, error)
 	FindPodNetns     func(podUID string) (*ebpf.PodNetns, error)
+	FindPodCgroups   func(podUID string) ([]ebpf.CgroupFilter, error)
+	ResolveCgroup    func(path string) ([]ebpf.CgroupFilter, error)
 	ListInterfaces   func(nsPath string) ([]ebpf.InterfaceFilter, error)
 	ResolveInterface func(nsPath, name string) (ebpf.InterfaceFilter, error)
 }
@@ -41,6 +43,8 @@ func DefaultHostEnv() HostEnv {
 			FindPodNetns:     func(uid string) (*ebpf.PodNetns, error) { return ebpf.FindPodNetns("/proc", uid) },
 			ListInterfaces:   ebpf.ListInterfaces,
 			ResolveInterface: ebpf.ResolveInterface,
+			FindPodCgroups:   ebpf.FindPodCgroups,
+			ResolveCgroup:    ebpf.ResolveCgroup,
 		},
 	}
 }

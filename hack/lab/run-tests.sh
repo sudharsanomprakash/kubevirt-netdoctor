@@ -235,6 +235,47 @@ scenario_trace() {
 	log "  info  fault trace drops: $(jq -c '[.events[] | select(.type=="drop") | {reason: .dropReason, iface: .interface, attribution, dst}] | unique' "$OUT/trace-fault.json" 2>/dev/null)"
 }
 
+scenario_noisy() {
+	log "L. noisy neighbor: a CPU-burning pod competes with vm-bridge's vCPU"
+	local ncpu
+	ncpu="$(nproc)"
+	kubectl -n "$NS" apply -f - >/dev/null <<-EOF
+		apiVersion: v1
+		kind: Pod
+		metadata: {name: noisy-neighbor, namespace: $NS}
+		spec:
+		  restartPolicy: Never
+		  containers:
+		    - name: burn
+		      image: docker.io/library/busybox:1.36
+		      command: ["sh", "-c", "for i in \$(seq $ncpu); do (while :; do :; done) & done; wait"]
+	EOF
+	kubectl -n "$NS" wait pod noisy-neighbor --for=condition=Ready --timeout=180s >/dev/null || { fail "noisy pod did not start"; return; }
+	local noisy_uid plan="$OUT/noisy-plan.json" trace="$OUT/noisy-trace.json"
+	noisy_uid="$(kubectl -n "$NS" get pod noisy-neighbor -o jsonpath='{.metadata.uid}')"
+	sleep 5
+	$ND trace vm/vm-bridge -n "$NS" --duration 15s --events sched,drops -f "$plan" >/dev/null || { fail "trace plan"; return; }
+	# The VM must do some work so its vCPU wakes up: ping it.
+	( sleep 3; kubectl -n "$NS" exec app-vlan100 -- ping -c 20 -i 0.5 192.168.100.10 >/dev/null 2>&1 ) &
+	local gen=$!
+	$ND host trace --plan "$plan" -f "$trace" 2>>"$OUT/noisy.stderr" || fail "host trace (noisy) failed: $(tail -2 "$OUT/noisy.stderr")"
+	wait $gen
+	kubectl -n "$NS" delete pod noisy-neighbor --wait=false >/dev/null
+	if [ "$(jq '[.sched.classes[]? | select(.class=="vcpu") | .samples] | add // 0' "$trace")" -gt 0 ]; then
+		pass "vCPU run-queue latency measured: $(jq -c '[.sched.classes[] | {class, samples, p50: .p50LeMicros, p99: .p99LeMicros}]' "$trace")"
+	else
+		fail "no vCPU run-queue samples: $(jq -c '.sched, .limitations' "$trace")"
+	fi
+	if jq -e --arg u "$noisy_uid" '.sched.preemptors | any(.podUID == $u)' "$trace" >/dev/null; then
+		pass "noisy pod named as a preemptor: $(jq -c --arg u "$noisy_uid" '[.sched.preemptors[] | select(.podUID == $u) | {targetClass, count}]' "$trace")"
+	else
+		fail "noisy pod $noisy_uid not among preemptors: $(jq -c '[.sched.preemptors[]? | {path, count}][:5]' "$trace")"
+	fi
+	diag noisy-diag vm-bridge --trace "$trace"
+	if has noisy-diag TRACE_NOISY_NEIGHBOR; then pass "diagnose reports TRACE_NOISY_NEIGHBOR"; else fail "no TRACE_NOISY_NEIGHBOR: $(ids noisy-diag)"; fi
+	log "  info  $(jq -r '[.findings[] | select(.id|startswith("TRACE_CPU")) | .summary] | join(" | ")' "$OUT/noisy-diag.json")"
+}
+
 scenario_report() {
 	log "K. redacted report bundle"
 	if $ND report vm/vm-ovs -n "$NS" --host-snapshot "$OUT/baseline.snapshot.json" --bundle "$OUT/report-vm-ovs.tar.gz" --redact >/dev/null 2>>"$OUT/stderr.log"; then
@@ -258,6 +299,7 @@ run() {
 	mtu) scenario_mtu ;;
 	trace) scenario_trace; baseline after-trace ;;
 	report) scenario_report ;;
+	noisy) scenario_noisy ;;
 	*) echo "unknown scenario $1" >&2; exit 2 ;;
 	esac
 }
@@ -271,7 +313,7 @@ run() {
 if [ $# -gt 0 ]; then
 	for s in "$@"; do run "$s"; done
 else
-	for s in baseline nad uplink filtering ovs bridge bond mtu trace report; do run "$s"; done
+	for s in baseline nad uplink filtering ovs bridge bond mtu trace noisy report; do run "$s"; done
 fi
 log ""
 log "RESULT: $PASS passed, $FAIL failed. Results in $OUT"

@@ -31,7 +31,7 @@ early pre-release of what is validated today.
 | 4.3 / 5.1–5.2 Kernel: drops, TCP | Done (validated live) | kfree_skb with reason and location; retransmit, resets, state; interface counts. **Missing:** RTT/congestion beyond srtt, TCP timeouts, fragmentation |
 | 5.3 UDP/DNS | Not started | |
 | 5.4 Routing/conntrack | Not started | |
-| 5.5 Softirq/scheduling | Not started | |
+| 5.5 Softirq/scheduling | Partial | **Run-queue latency of the VM's vCPU and vhost-net threads, and noisy-neighbor preemption by cgroup or pod** (`sched` group; `TRACE_CPU_RUNQ_LATENCY`, `TRACE_NOISY_NEIGHBOR`). Validated on a real kernel (`TestTraceSchedNoisyNeighbor`); live KubeVirt validation is lab scenario L (pending a lab run). **Missing:** softirq time, receive backlog |
 | 5.6 QEMU/virtio/vhost | Not started | Launcher netns and tap/k6t interface counts only |
 | 5.7 OVS runtime/datapath | Partial | Config and flow summary. **Missing:** datapath stats, upcalls, drops |
 | 5.8 eBPF runtime management | Done | Feature detection, CO-RE, bounded buffers, lost-event accounting, overhead, clean detach. Rate limiting is buffer-bound only |

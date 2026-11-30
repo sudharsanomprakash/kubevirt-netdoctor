@@ -15,6 +15,9 @@
  *   tp_btf/inet_sock_set_state    TCP state transitions
  *   tp_btf/netif_receive_skb      per-interface receive counters
  *   tp_btf/net_dev_queue          per-interface transmit counters
+ *   tp_btf/sched_wakeup(_new)     run-queue latency of the target's threads
+ *   tp_btf/sched_switch           (start/stop of the run-queue clock) and
+ *                                 which cgroups preempt them
  */
 #include "kernel_types.h"
 #include <bpf/bpf_helpers.h>
@@ -44,6 +47,7 @@ char LICENSE[] SEC("license") = "Dual BSD/GPL";
 #define MASK_DROPS (1 << 0)
 #define MASK_TCP (1 << 1)
 #define MASK_IFACE (1 << 2)
+#define MASK_SCHED (1 << 3)
 
 /* Counters (percpu array indices). */
 #define C_DROP 0
@@ -52,13 +56,24 @@ char LICENSE[] SEC("license") = "Dual BSD/GPL";
 #define C_TCP_RESET_TX 3
 #define C_TCP_STATE 4
 #define C_RINGBUF_LOST 5
-#define C_MAX 6
+#define C_SCHED_SAMPLES 6    /* run-queue latency samples recorded */
+#define C_SCHED_PREEMPTED 7  /* switch-outs while runnable (involuntary) */
+#define C_SCHED_VOLUNTARY 8  /* voluntary switch-outs of target threads */
+#define C_MAX 9
+
+/* Thread roles for run-queue statistics (classified by comm). */
+#define CLASS_VCPU 0  /* QEMU vCPU threads: "CPU <n>/KVM" */
+#define CLASS_VHOST 1 /* vhost-net kernel workers: "vhost-<pid>" */
+#define CLASS_OTHER 2
+#define NCLASS 3
+#define NBUCKET 32 /* log2 microsecond buckets */
 
 /* Configuration set by userspace before load. */
 const volatile __u32 cfg_event_mask = 0;
 const volatile __u32 cfg_filter_ifindex = 0; /* 1: interface filter active */
 const volatile __u32 cfg_filter_addr = 0;    /* 1: address filter active */
 const volatile __u32 cfg_unfiltered = 0;     /* 1: explicit node-wide tracing */
+const volatile __u32 cfg_filter_cgroup = 0;  /* 1: cgroup filter active (sched) */
 /*
  * kfree_skb reasons that are not drops (SKB_NOT_DROPPED_YET, SKB_CONSUMED).
  * Their values differ between kernels (on 5.17-6.0 value 1 is NO_SOCKET), so
@@ -141,6 +156,61 @@ struct {
 	__type(key, struct ifstatkey);
 	__type(value, struct ifstat);
 } iface_stats SEC(".maps");
+
+/* Cgroup IDs (cgroup v2 kernfs IDs) whose tasks are the target. */
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, 1024);
+	__type(key, __u64);
+	__type(value, __u8);
+} filter_cgroups SEC(".maps");
+
+/* When a target thread became runnable (pid -> ktime ns). LRU so exiting
+ * threads cannot exhaust it. */
+struct {
+	__uint(type, BPF_MAP_TYPE_LRU_HASH);
+	__uint(max_entries, 16384);
+	__type(key, __u32);
+	__type(value, __u64);
+} runq_start SEC(".maps");
+
+/* Run-queue latency histogram: index class*NBUCKET + log2(us). */
+struct {
+	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+	__uint(max_entries, NCLASS * NBUCKET);
+	__type(key, __u32);
+	__type(value, __u64);
+} runq_hist SEC(".maps");
+
+struct runqstat {
+	__u64 count;
+	__u64 sum_ns;
+	__u64 max_ns;
+};
+
+struct {
+	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+	__uint(max_entries, NCLASS);
+	__type(key, __u32);
+	__type(value, struct runqstat);
+} runq_stats SEC(".maps");
+
+/* Who preempted a target thread: cgroup of the next task, per target class. */
+struct preemptkey {
+	__u64 cgroup;
+	__u32 class;
+	__u32 pad;
+};
+
+struct {
+	__uint(type, BPF_MAP_TYPE_HASH);
+	__uint(max_entries, 4096);
+	__type(key, struct preemptkey);
+	__type(value, __u64);
+} preemptors SEC(".maps");
+
+const struct runqstat *unused_runqstat __attribute__((unused));
+const struct preemptkey *unused_preemptkey __attribute__((unused));
 
 /* Force BTF emission of the event struct for bpf2go. */
 const struct event *unused_event __attribute__((unused));
@@ -455,5 +525,141 @@ int BPF_PROG(on_net_dev_queue, struct sk_buff *skb)
 {
 	if (cfg_event_mask & MASK_IFACE)
 		iface_count(skb, 1);
+	return 0;
+}
+
+/* ---- CPU scheduling: run-queue latency and preemption ---- */
+
+static __always_inline __u64 task_cgroup(struct task_struct *t)
+{
+	return BPF_CORE_READ(t, cgroups, dfl_cgrp, kn, id);
+}
+
+#define TASK_RUNNING 0
+
+/* Scheduling state of a task, across the 5.14 field rename. */
+static __always_inline long task_state(struct task_struct *t)
+{
+	if (bpf_core_field_exists(t->__state))
+		return BPF_CORE_READ(t, __state);
+	return BPF_CORE_READ((struct task_struct___pre514 *)t, state);
+}
+
+static __always_inline bool task_targeted(struct task_struct *t)
+{
+	if (!cfg_filter_cgroup || !t)
+		return false;
+	__u64 cg = task_cgroup(t);
+	return cg && bpf_map_lookup_elem(&filter_cgroups, &cg) != 0;
+}
+
+static __always_inline __u32 task_class(struct task_struct *t)
+{
+	char c[16];
+	BPF_CORE_READ_STR_INTO(&c, t, comm);
+	/* QEMU vCPU threads are named "CPU <n>/KVM". */
+	if (c[0] == 'C' && c[1] == 'P' && c[2] == 'U' && c[3] == ' ') {
+		for (int i = 4; i < 13; i++) {
+			if (c[i] == '/' && c[i + 1] == 'K' && c[i + 2] == 'V' && c[i + 3] == 'M')
+				return CLASS_VCPU;
+			if (c[i] == 0)
+				break;
+		}
+	}
+	/* vhost-net workers are kernel threads named "vhost-<owner pid>". */
+	if (c[0] == 'v' && c[1] == 'h' && c[2] == 'o' && c[3] == 's' && c[4] == 't' && c[5] == '-')
+		return CLASS_VHOST;
+	return CLASS_OTHER;
+}
+
+static __always_inline __u32 log2_bucket(__u64 us)
+{
+	__u32 b = 0;
+	for (int i = 0; i < NBUCKET - 1; i++) {
+		if (us < 2)
+			break;
+		us >>= 1;
+		b++;
+	}
+	return b;
+}
+
+static __always_inline void runq_mark(struct task_struct *t, __u64 now)
+{
+	__u32 pid = BPF_CORE_READ(t, pid);
+	if (pid)
+		bpf_map_update_elem(&runq_start, &pid, &now, BPF_ANY);
+}
+
+static __always_inline int on_wakeup(struct task_struct *p)
+{
+	if (!(cfg_event_mask & MASK_SCHED) || !task_targeted(p))
+		return 0;
+	runq_mark(p, bpf_ktime_get_ns());
+	return 0;
+}
+
+SEC("tp_btf/sched_wakeup")
+int BPF_PROG(on_sched_wakeup, struct task_struct *p)
+{
+	return on_wakeup(p);
+}
+
+SEC("tp_btf/sched_wakeup_new")
+int BPF_PROG(on_sched_wakeup_new, struct task_struct *p)
+{
+	return on_wakeup(p);
+}
+
+SEC("tp_btf/sched_switch")
+int BPF_PROG(on_sched_switch, bool preempt, struct task_struct *prev, struct task_struct *next)
+{
+	if (!(cfg_event_mask & MASK_SCHED))
+		return 0;
+	__u64 now = bpf_ktime_get_ns();
+
+	if (task_targeted(prev)) {
+		/*
+		 * Switched out while still runnable means it was displaced
+		 * (tick or wakeup preemption) and now waits in the run queue.
+		 * The tracepoint's preempt argument is not used: it is set only
+		 * for in-kernel preemption, not for user tasks preempted on
+		 * return to user space.
+		 */
+		if (task_state(prev) == TASK_RUNNING) {
+			runq_mark(prev, now);
+			count(C_SCHED_PREEMPTED);
+			struct preemptkey k = { .cgroup = task_cgroup(next), .class = task_class(prev) };
+			__u64 one = 1, *v = bpf_map_lookup_elem(&preemptors, &k);
+			if (v)
+				__sync_fetch_and_add(v, 1);
+			else
+				bpf_map_update_elem(&preemptors, &k, &one, BPF_NOEXIST);
+		} else {
+			count(C_SCHED_VOLUNTARY);
+		}
+	}
+
+	if (task_targeted(next)) {
+		__u32 pid = BPF_CORE_READ(next, pid);
+		__u64 *start = bpf_map_lookup_elem(&runq_start, &pid);
+		if (start) {
+			__u64 delta = now > *start ? now - *start : 0;
+			bpf_map_delete_elem(&runq_start, &pid);
+			__u32 cls = task_class(next);
+			__u32 idx = cls * NBUCKET + log2_bucket(delta / 1000);
+			__u64 *h = bpf_map_lookup_elem(&runq_hist, &idx);
+			if (h)
+				*h += 1;
+			struct runqstat *st = bpf_map_lookup_elem(&runq_stats, &cls);
+			if (st) {
+				st->count++;
+				st->sum_ns += delta;
+				if (delta > st->max_ns)
+					st->max_ns = delta;
+			}
+			count(C_SCHED_SAMPLES);
+		}
+	}
 	return 0;
 }

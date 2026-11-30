@@ -368,6 +368,18 @@ func writeTrace(p *printer, t *TraceInfo) {
 	if t.Counters.LostEvents+t.Counters.SuppressedEvents > 0 {
 		p.line("  incomplete: %d lost, %d over the event limit (counts are lower bounds)", t.Counters.LostEvents, t.Counters.SuppressedEvents)
 	}
+	if st := t.Sched; st != nil {
+		for _, rc := range st.Classes {
+			p.line("  cpu wait:   %-6s %d wakeups, median <= %d us, p99 <= %d us, worst %.0f us", rc.Class, rc.Samples, rc.P50LeMicro, rc.P99LeMicro, rc.MaxMicros)
+		}
+		var others uint64
+		for _, pr := range st.Preemptors {
+			if !pr.SameTarget {
+				others += pr.Count
+			}
+		}
+		p.line("  preempted:  %d time(s) while runnable, %d by other workloads", st.Preempted, others)
+	}
 	if t.Overhead.Measured {
 		p.line("  overhead:   %d BPF program runs, %.0f ns/run, %.4f%% of one CPU core", t.Overhead.TotalRuns, t.Overhead.AvgNsPerRun, t.Overhead.CPUPercentOne)
 	}
