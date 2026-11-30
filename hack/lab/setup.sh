@@ -17,7 +17,7 @@
 set -euo pipefail
 
 K8S_MINOR="${K8S_MINOR:-v1.33}"
-GO_VERSION="${GO_VERSION:-1.26.10}"
+GO_VERSION="${GO_VERSION:-1.26.11}"
 LOG() { printf '\n=== %s\n' "$*"; }
 
 need_root() { [ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 1; }; }
