@@ -28,6 +28,7 @@ events, and how its cost and failure modes are bounded.
 | tcp | `tcp:tcp_send_reset` | `tcp_reset_sent` | 5-tuple; from packet headers when no socket exists (closed port) |
 | tcp | `sock:inet_sock_set_state` | `tcp_state` | 5-tuple, old and new state |
 | interfaces | `net:netif_receive_skb`, `net:net_dev_queue` | counters only | packets and bytes per interface and direction that match the filter |
+| sched | `sched:sched_wakeup`, `sched:sched_wakeup_new`, `sched:sched_switch` | aggregates only | run-queue latency histograms of the target's threads, by role (vCPU, vhost-net, other), and the cgroups that preempted them |
 
 **TCP events and VMs.** The TCP hooks fire only for connections terminated by the host
 kernel: application pods, and processes inside the virt-launcher pod. A KubeVirt VM's TCP
@@ -35,6 +36,31 @@ stack runs in the guest kernel. Its packets cross the host only through the tap,
 masquerade NAT path, so guest retransmissions and resets are not observed. For VM traffic
 the tracer reports host-path drops and per-interface packet counts. `TRACE_TCP_*`
 findings for a VM therefore come from host-side sockets only.
+
+**CPU scheduling (noisy neighbors).** A VM can be slow without any network fault: its
+vCPU threads (QEMU names them `CPU <n>/KVM`) or its vhost-net workers (`vhost-<pid>`, which
+move the VM's packets) wait for a CPU while other workloads run.
+
+The run-queue clock:
+
+- **Starts** when a target thread is woken, or is switched out while still runnable
+  (`TASK_RUNNING`).
+- **Stops** when the thread runs again.
+
+The tracepoint's `preempt` flag is not used. It is set only for in-kernel preemption,
+and user tasks displaced on return to user space would be missed. A real-kernel test
+showed exactly that before the switch to task state.
+
+When a target thread is displaced, the cgroup of the task that takes the CPU is counted,
+so the report names *who* preempted the VM: a pod UID when the cgroup belongs to a pod.
+
+Targets are selected in the kernel by cgroup v2 ID (`task->cgroups->dfl_cgrp->kn->id`).
+With `--plan`, these are the virt-launcher pod's cgroup and all its container cgroups.
+Hosts without cgroup v2 skip this group and report it.
+
+Results are aggregated in the kernel (per-CPU histograms and counters); no per-switch
+events are emitted. Percentiles come from log2 buckets and are reported as "at most"
+bounds.
 
 `kfree_skb` calls whose reason is `SKB_NOT_DROPPED_YET` or `SKB_CONSUMED` are skipped,
 because they are normal frees rather than drops. The numeric values of these reasons
@@ -116,6 +142,7 @@ namespaces:
 | `TestTraceTCPRetransmitWhenPeerLinkDown` | Retransmissions after the peer link goes down; counter equals the number of events |
 | `TestTraceLostEventsAreCounted` | With a 4 KiB ring buffer, recorded + suppressed + lost equals the kernel drop counter |
 | `TestTraceFilterExcludesOtherTraffic` | Non-matching traffic is not recorded |
+| `TestTraceSchedNoisyNeighbor` | A "vCPU" thread and a CPU hog in separate cgroups share one CPU: run-queue latency is measured for the vCPU class (about 4 ms waits) and the hog's cgroup is named as the preemptor |
 | `TestTraceEndToEnd` (internal/cli) | `trace` → `host trace --plan` → `diagnose --trace`, with a simulated launcher pod (its own netns plus a kubelet-style pod cgroup) |
 
 CI runs these as root on GitHub-hosted runners. CI also compiles the BPF source with

@@ -19,7 +19,18 @@ const (
 	IDTraceEventsLost      = "TRACE_EVENTS_LOST"
 	IDTraceHookUnavailable = "TRACE_HOOK_UNAVAILABLE"
 	IDTraceQuiet           = "TRACE_NO_EVENTS"
+	IDTraceRunqLatency     = "TRACE_CPU_RUNQ_LATENCY"
+	IDTraceNoisyNeighbor   = "TRACE_NOISY_NEIGHBOR"
 )
+
+// RunqWarnMicros is the run-queue latency at which a VM thread class is
+// reported as a warning: the p99 bucket starts at or above it, so at least
+// 1% of wakeups waited this long (one scheduler tick at HZ=250).
+const RunqWarnMicros = 4096
+
+// runqMinSamples is the fewest wakeups for which percentiles are reported
+// as findings; fewer are listed as evidence only.
+const runqMinSamples = 20
 
 // TraceRules returns the rules that interpret a kernel trace.
 func TraceRules() []Rule {
@@ -139,6 +150,8 @@ func checkTrace(in *Input) []Finding {
 			NextAction: "Re-run with a larger --ring-bytes or --max-events, or fewer --events groups",
 		})
 	}
+	out = append(out, schedFindings(tr, res, window)...)
+
 	var missing []string
 	for _, p := range tr.Programs {
 		if !p.Attached && p.Error != "" && p.Error != "not requested" {
@@ -215,4 +228,104 @@ func keysByCount(m map[string]int) []string {
 		return keys[i] < keys[j]
 	})
 	return keys
+}
+
+var classLabel = map[string]string{
+	ebpf.ClassVCPU:  "vCPU threads",
+	ebpf.ClassVhost: "vhost-net threads (VM packet processing)",
+	ebpf.ClassOther: "other launcher threads",
+}
+
+// schedFindings interprets CPU scheduling measurements of the launcher
+// pod's threads. Measurements are directly attributed: the kernel filter
+// selects tasks by the launcher pod's cgroups.
+func schedFindings(tr *ebpf.Trace, res, window string) []Finding {
+	st := tr.Sched
+	if st == nil {
+		return nil
+	}
+	var out []Finding
+	slow := false
+	for _, rc := range st.Classes {
+		if rc.Class == ebpf.ClassOther || rc.Samples < runqMinSamples {
+			continue
+		}
+		sev := SeverityInfo
+		// The p99 bucket's lower bound is half its upper bound.
+		if rc.P99LeMicro/2 >= RunqWarnMicros {
+			sev, slow = SeverityWarning, true
+		}
+		f := Finding{
+			ID: IDTraceRunqLatency, Severity: sev, Category: Confirmed, Resource: res,
+			Summary: fmt.Sprintf("The VM's %s waited for a CPU: median <= %d us, p99 <= %d us over %d wakeups",
+				classLabel[rc.Class], rc.P50LeMicro, rc.P99LeMicro, rc.Samples),
+			Evidence: []string{
+				fmt.Sprintf("measured with sched_wakeup/sched_switch on the launcher pod's cgroups during %s", window),
+				fmt.Sprintf("average %.0f us, worst %.0f us", rc.AvgMicros, rc.MaxMicros),
+				"histogram (wait < bound: count): " + histString(rc.Histogram),
+			},
+			Expected: fmt.Sprintf("p99 below %d us (at least 1%% of wakeups waiting a full scheduler tick is reported as a warning)", RunqWarnMicros),
+		}
+		if sev == SeverityWarning {
+			f.NextAction = "The node's CPUs are contended: check the preempting workloads below, the VM's CPU requests and limits, " +
+				"and consider dedicated CPUs (spec.domain.cpu.dedicatedCpuPlacement) for latency-sensitive VMs"
+		}
+		out = append(out, f)
+	}
+
+	var others []ebpf.Preemptor
+	var otherTotal uint64
+	for _, p := range st.Preemptors {
+		if !p.SameTarget {
+			others = append(others, p)
+			otherTotal += p.Count
+		}
+	}
+	if otherTotal == 0 {
+		return out
+	}
+	ev := []string{fmt.Sprintf("the VM's threads were switched out while runnable %d time(s); %d by tasks outside the launcher pod", st.Preempted, otherTotal)}
+	for i, p := range others {
+		if i == 5 {
+			ev = append(ev, fmt.Sprintf("... and %d more", len(others)-5))
+			break
+		}
+		ev = append(ev, fmt.Sprintf("%s preempted %s %d time(s)", preemptorName(p), classLabel[p.TargetClass], p.Count))
+	}
+	sev := SeverityInfo
+	summary := fmt.Sprintf("Other workloads on the node preempted the VM's threads %d time(s)", otherTotal)
+	if slow {
+		sev = SeverityWarning
+		summary = fmt.Sprintf("The VM's threads waited for CPU while other workloads preempted them %d time(s); a noisy neighbor is a likely cause", otherTotal)
+	}
+	out = append(out, Finding{
+		ID: IDTraceNoisyNeighbor, Severity: sev, Category: Suspected, Resource: res,
+		Summary:  summary,
+		Evidence: ev,
+		Expected: "Preemptions are observed directly; that they caused the VM's slowness is an inference",
+		NextAction: "Identify the top preempting cgroups (pod UID shown when the cgroup belongs to a pod); " +
+			"isolate the VM with dedicated CPUs or move the noisy workload",
+	})
+	return out
+}
+
+func preemptorName(p ebpf.Preemptor) string {
+	switch {
+	case p.PodUID != "":
+		return fmt.Sprintf("pod %s (cgroup %s)", p.PodUID, p.Path)
+	case p.Path == "/":
+		return "the root cgroup (kernel threads and unconfined processes)"
+	case p.Path != "":
+		return "cgroup " + p.Path
+	default:
+		return fmt.Sprintf("cgroup id %d", p.CgroupID)
+	}
+}
+
+func histString(h []ebpf.RunqBucket) string {
+	parts := make([]string, 0, len(h))
+	for _, b := range h {
+		parts = append(parts, fmt.Sprintf("<%dus:%d", b.LeMicros, b.Count))
+	}
+	return strings.Join(parts, " ")
 }

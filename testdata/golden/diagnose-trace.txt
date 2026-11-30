@@ -11,14 +11,31 @@ NETWORKS (1)
 KERNEL TRACE (node worker-3, 2026-01-01T00:00:00Z to 2026-01-01T00:00:30Z)
   events:     2 recorded: 1 directly attributed, 1 correlated, 0 ambiguous, 0 unattributed
   VM traffic: 1 drop(s), 1 retransmit(s), 0 reset(s) sent, 0 received
+  cpu wait:   vcpu   3000 wakeups, median <= 512 us, p99 <= 16384 us, worst 12100 us
+  cpu wait:   vhost  900 wakeups, median <= 32 us, p99 <= 256 us, worst 300 us
+  preempted:  260 time(s) while runnable, 240 by other workloads
 
-FINDINGS (3): 0 error(s), 2 warning(s), 1 info
+FINDINGS (6): 0 error(s), 4 warning(s), 2 info
+  WARNING TRACE_CPU_RUNQ_LATENCY [Confirmed] Trace node/worker-3 2026-01-01T00:00:00Z
+          The VM's vCPU threads waited for a CPU: median <= 512 us, p99 <= 16384 us over 3000 wakeups
+          - measured with sched_wakeup/sched_switch on the launcher pod's cgroups during 2026-01-01T00:00:00Z to 2026-01-01T00:00:30Z on node worker-3
+          - average 1800 us, worst 12100 us
+          - histogram (wait < bound: count): <512us:1600 <4096us:1100 <16384us:300
+          expected: p99 below 4096 us (at least 1% of wakeups waiting a full scheduler tick is reported as a warning)
+          next: The node's CPUs are contended: check the preempting workloads below, the VM's CPU requests and limits, and consider dedicated CPUs (spec.domain.cpu.dedicatedCpuPlacement) for latency-sensitive VMs
   WARNING TRACE_DROPS [Confirmed] Trace node/worker-3 2026-01-01T00:00:00Z
           The kernel dropped 1 packet(s) of the VM's traffic
           - 1 packet drop(s) attributed to the VM during 2026-01-01T00:00:00Z to 2026-01-01T00:00:30Z on node worker-3
           - reason NO_SOCKET: 1
           - drop on eth0 reason=NO_SOCKET [DirectlyAttributed]
           next: Check the drop reasons: NO_SOCKET means nothing listened on the destination port, NETFILTER_DROP a firewall rule, OTHERHOST/PKT_TOO_BIG addressing or MTU problems. Some drops are normal (port scans, closed ports)
+  WARNING TRACE_NOISY_NEIGHBOR [Suspected] Trace node/worker-3 2026-01-01T00:00:00Z
+          The VM's threads waited for CPU while other workloads preempted them 240 time(s); a noisy neighbor is a likely cause
+          - the VM's threads were switched out while runnable 260 time(s); 240 by tasks outside the launcher pod
+          - pod 9f6d1f0e-0000-4000-8000-0000000000aa (cgroup /kubepods/burstable/pod9f6d1f0e-0000-4000-8000-0000000000aa/batch) preempted vCPU threads 230 time(s)
+          - the root cgroup (kernel threads and unconfined processes) preempted vCPU threads 10 time(s)
+          expected: Preemptions are observed directly; that they caused the VM's slowness is an inference
+          next: Identify the top preempting cgroups (pod UID shown when the cgroup belongs to a pod); isolate the VM with dedicated CPUs or move the noisy workload
   WARNING TRACE_TCP_RETRANSMITS [Suspected] Trace node/worker-3 2026-01-01T00:00:00Z
           1 TCP retransmission(s) on the VM's connections
           - observed during 2026-01-01T00:00:00Z to 2026-01-01T00:00:30Z on node worker-3
@@ -28,5 +45,11 @@ FINDINGS (3): 0 error(s), 2 warning(s), 1 info
           1 part(s) of the VM's network path could not be observed
           - no host snapshot: host bridges, OVS ports, uplinks and bonds are not observed (see kubectl netdoctor host collect)
           next: See kubectl netdoctor topology for the observed and inferred relationships.
+  INFO    TRACE_CPU_RUNQ_LATENCY [Confirmed] Trace node/worker-3 2026-01-01T00:00:00Z
+          The VM's vhost-net threads (VM packet processing) waited for a CPU: median <= 32 us, p99 <= 256 us over 900 wakeups
+          - measured with sched_wakeup/sched_switch on the launcher pod's cgroups during 2026-01-01T00:00:00Z to 2026-01-01T00:00:30Z on node worker-3
+          - average 40 us, worst 300 us
+          - histogram (wait < bound: count): <32us:600 <256us:300
+          expected: p99 below 4096 us (at least 1% of wakeups waiting a full scheduler tick is reported as a warning)
 
 Connectivity: NOT TESTED. Read-only Kubernetes API inspection. Guest, node, OVS/bridge, host NIC and switch state were not observed. A kernel trace of node worker-3 from 2026-01-01T00:00:00Z to 2026-01-01T00:00:30Z was included; it shows kernel events in that window only.

@@ -56,7 +56,7 @@ func TestTraceEndToEnd(t *testing.T) {
 	planFile, traceFile := filepath.Join(dir, "plan.json"), filepath.Join(dir, "trace.json")
 	clients := fakecluster.New(t, []string{fixture("pod-network-only.yaml")})
 
-	out, err := run(t, clients, "trace", "vm/web-04", "-n", "demo", "--duration", "3s", "--events", "drops,tcp", "--file", planFile)
+	out, err := run(t, clients, "trace", "vm/web-04", "-n", "demo", "--duration", "3s", "--events", "drops,tcp,sched", "--file", planFile)
 	if err != nil {
 		t.Fatalf("trace: %v\n%s", err, out)
 	}
@@ -128,6 +128,9 @@ func TestTraceEndToEnd(t *testing.T) {
 			}
 		}
 	}
+	if len(tr.Filter.Cgroups) == 0 || tr.Sched == nil {
+		t.Errorf("the launcher pod's cgroups were not traced: filter=%+v sched=%+v limitations=%v", tr.Filter.Cgroups, tr.Sched, tr.Limitations)
+	}
 	if drops == 0 || resets == 0 || direct == 0 {
 		t.Fatalf("drops=%d resets=%d direct=%d; events=%d counters=%+v", drops, resets, direct, len(tr.Events), tr.Counters)
 	}
@@ -191,8 +194,9 @@ func setupPodNet(t *testing.T) (launcher, peer string) {
 // podCgroupRoot picks a cgroup hierarchy to create the test pod cgroup in:
 // cgroup v2 (unified at /sys/fs/cgroup) or the v1 pids controller.
 func podCgroupRoot() string {
-	if _, err := os.Stat("/sys/fs/cgroup/cgroup.controllers"); err == nil {
-		return "/sys/fs/cgroup"
+	// cgroup v2 first: CPU scheduling measurements need it.
+	if root, err := ebpf.Cgroup2Root(); err == nil {
+		return root
 	}
 	if _, err := os.Stat("/sys/fs/cgroup/pids"); err == nil {
 		return "/sys/fs/cgroup/pids"

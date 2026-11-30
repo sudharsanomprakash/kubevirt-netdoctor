@@ -59,6 +59,7 @@ level only, is listed in the [CNI support matrix](docs/cni-support.md).
 | Host interfaces, Linux bridges and their VLAN tables, VLAN sub-interfaces, bonds, routes | host snapshot *(experimental)* | `topology`, `diagnose` |
 | OVS bridges, ports (tags, trunks, external IDs), interfaces, bonds, LACP, flow summaries | host snapshot *(experimental)* | `topology`, `diagnose` |
 | Kernel drops (with drop reason), TCP retransmissions, resets and state changes, per-interface packet counts, attributed to the VM | eBPF trace on the node *(experimental, opt-in, root)* | `trace`, `host trace`, `diagnose --trace` |
+| CPU starvation of the VM: how long its vCPU and vhost-net threads wait for a CPU, and which pods (noisy neighbors) preempt them | eBPF trace on the node *(experimental, opt-in, root, cgroup v2)* | `trace`, `host trace`, `diagnose --trace` |
 | Guest OS routes and firewall, physical switch | **not observed** | |
 | Packet forwarding / connectivity | **not tested** | |
 

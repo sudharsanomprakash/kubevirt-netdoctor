@@ -29,7 +29,7 @@ The default `none` never returns 2.
 | `topology (vm\|vmi)/NAME` | Graph of observed, declared and inferred relationships | `-o text\|json\|dot\|mermaid`, `--host-snapshot` |
 | `diagnose (vm\|vmi)/NAME` | All rules | `--host-snapshot`, `--trace`, `--expectations`, `--destination IP`, `--fail-on` |
 | `report (vm\|vmi)/NAME` | Diagnosis, topology and capabilities in one report or bundle | the diagnose flags, `--bundle FILE.tar.gz`, `--redact` |
-| `trace (vm\|vmi)/NAME` | Writes a trace plan for the node tracer. Changes nothing. | `--duration` (≤10m), `--events drops,tcp,interfaces`, `-f FILE` |
+| `trace (vm\|vmi)/NAME` | Writes a trace plan for the node tracer. Changes nothing. | `--duration` (≤10m), `--events drops,tcp,interfaces,sched`, `-f FILE` |
 | `capabilities` | API availability and RBAC (SelfSubjectAccessReview) for the namespace | `-o text\|json` |
 | `version` | Build information | `-o json` |
 
@@ -56,13 +56,14 @@ The same inputs produce the same archive.
 | Command | Purpose | Privileges |
 | --- | --- | --- |
 | `host collect` | Read-only snapshot of links, addresses, routes, bridges, VLANs, bonds and OVS | Unprivileged for Linux state; root or the OVS socket group for OVS |
-| `host trace` | eBPF trace of drops, TCP events and interface counters (see [ebpf.md](ebpf.md)) | root, or CAP_BPF + CAP_PERFMON (CAP_SYS_ADMIN for overhead stats) |
+| `host trace` | eBPF trace of drops, TCP events, interface counters and the VM's CPU scheduling: run-queue latency and noisy neighbors (see [ebpf.md](ebpf.md)) | root, or CAP_BPF + CAP_PERFMON (CAP_SYS_ADMIN for overhead stats) |
 | `host capabilities` | Checks BTF, tracepoints, drop reasons, privileges and symbol visibility. By default it also loads the BPF programs through the verifier without attaching them. | root for `--load` |
 
 `host trace` flags:
 
 - `--plan FILE`: a plan from `trace`. The tracer finds the virt-launcher pod's network namespace on this node, filters on its interfaces and the VM addresses, and attributes each event.
 - `--interface NAME` (repeatable), `--netns PATH`, `--address IP` (repeatable): explicit filters for use without a plan.
+- `--cgroup PATH` (repeatable, cgroup v2, relative to the cgroup2 mount): the cgroups whose threads the `sched` group measures, with their descendants. `--plan` uses the launcher pod's cgroups.
 - `--unfiltered`: traces node-wide; events are Unattributed. It must be requested explicitly and cannot be combined with `--plan`.
 - `--duration` (≤10m), `--events`, `--max-events` (default 10000), `--ring-bytes` (default 1 MiB, a power of two from 4 KiB to 64 MiB).
 - `-f FILE`: writes the trace with mode 0600. A summary and any limitations go to stderr.

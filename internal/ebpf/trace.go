@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"regexp"
+	"strings"
 	"time"
 )
 
@@ -27,10 +29,14 @@ const (
 	GroupDrops      = "drops"
 	GroupTCP        = "tcp"
 	GroupInterfaces = "interfaces"
+	// GroupSched measures how long the target's threads wait for a CPU
+	// (run-queue latency) and which cgroups preempt them. It needs a
+	// cgroup filter (Options.Cgroups).
+	GroupSched = "sched"
 )
 
 // AllGroups lists every event group, in display order.
-var AllGroups = []string{GroupDrops, GroupTCP, GroupInterfaces}
+var AllGroups = []string{GroupDrops, GroupTCP, GroupInterfaces, GroupSched}
 
 // Limits enforced on every trace.
 const (
@@ -41,12 +47,14 @@ const (
 	MinRingBytes     = 1 << 12
 	MaxRingBytes     = 1 << 26
 	MaxFilterEntries = 256
+	MaxCgroupFilters = 1024
 )
 
 // Options configure a trace.
 type Options struct {
 	Duration time.Duration
-	// Events selects event groups (GroupDrops, GroupTCP, GroupInterfaces).
+	// Events selects event groups (GroupDrops, GroupTCP, GroupInterfaces,
+	// GroupSched).
 	Events []string
 	// Interfaces and Addresses form the in-kernel filter. An event is kept
 	// when it matches either.
@@ -55,11 +63,22 @@ type Options struct {
 	// Unfiltered traces node-wide; events are then unattributed. It must be
 	// requested explicitly and is never the default.
 	Unfiltered bool
-	MaxEvents  int
-	RingBytes  int
+	// Cgroups selects the tasks GroupSched measures (cgroup v2 IDs).
+	Cgroups   []CgroupFilter
+	MaxEvents int
+	RingBytes int
 
 	// ready, when set, is called once all programs are attached (tests).
 	ready func()
+	// eventsDefaulted records that Events was filled in by Validate.
+	eventsDefaulted bool
+}
+
+// CgroupFilter selects a cgroup (v2) by its ID, the inode number of its
+// directory under the cgroup2 mount.
+type CgroupFilter struct {
+	ID   uint64 `json:"id"`
+	Path string `json:"path,omitempty"`
 }
 
 // InterfaceFilter selects an interface by index in a network namespace.
@@ -79,14 +98,24 @@ func (o *Options) Validate() error {
 	}
 	if len(o.Events) == 0 {
 		o.Events = append([]string(nil), AllGroups...)
+		o.eventsDefaulted = true
 	}
 	for _, g := range o.Events {
-		if g != GroupDrops && g != GroupTCP && g != GroupInterfaces {
-			return fmt.Errorf("unknown event group %q (use %s, %s or %s)", g, GroupDrops, GroupTCP, GroupInterfaces)
+		if g != GroupDrops && g != GroupTCP && g != GroupInterfaces && g != GroupSched {
+			return fmt.Errorf("unknown event group %q (use %s, %s, %s or %s)", g, GroupDrops, GroupTCP, GroupInterfaces, GroupSched)
 		}
 	}
-	if !o.Unfiltered && len(o.Interfaces) == 0 && len(o.Addresses) == 0 {
-		return errors.New("a filter is required: interfaces and/or addresses (node-wide tracing needs the explicit unfiltered option)")
+	if o.has(GroupSched) && len(o.Cgroups) == 0 {
+		if !o.eventsDefaulted {
+			return errors.New("the sched group needs a cgroup filter (use --plan or --cgroup)")
+		}
+		o.Events = without(o.Events, GroupSched)
+	}
+	if !o.Unfiltered && len(o.Interfaces) == 0 && len(o.Addresses) == 0 && len(o.Cgroups) == 0 {
+		return errors.New("a filter is required: interfaces, addresses and/or cgroups (node-wide tracing needs the explicit unfiltered option)")
+	}
+	if len(o.Cgroups) > MaxCgroupFilters {
+		return fmt.Errorf("at most %d cgroups can be filtered", MaxCgroupFilters)
 	}
 	if len(o.Interfaces) > MaxFilterEntries || len(o.Addresses) > MaxFilterEntries {
 		return fmt.Errorf("at most %d interfaces and %d addresses can be filtered", MaxFilterEntries, MaxFilterEntries)
@@ -104,6 +133,27 @@ func (o *Options) Validate() error {
 		return fmt.Errorf("ring buffer size must be a power of two between %d and %d bytes", MinRingBytes, MaxRingBytes)
 	}
 	return nil
+}
+
+// PlanOptions validates the duration and event groups of a trace plan and
+// applies defaults. Filters (interfaces, addresses, cgroups) are resolved
+// later, on the node, so they are not required here.
+func PlanOptions(d time.Duration, events []string) (time.Duration, []string, error) {
+	o := Options{Duration: d, Events: events, Unfiltered: true, Cgroups: []CgroupFilter{{}}}
+	if err := o.Validate(); err != nil {
+		return 0, nil, err
+	}
+	return o.Duration, o.Events, nil
+}
+
+func without(groups []string, drop string) []string {
+	var out []string
+	for _, g := range groups {
+		if g != drop {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 func (o *Options) has(group string) bool {
@@ -134,6 +184,9 @@ type Trace struct {
 	Overhead      Overhead          `json:"overhead"`
 	Ifaces        []InterfaceCounts `json:"interfaces"`
 	Events        []Event           `json:"events"`
+	// Sched holds CPU scheduling measurements for the target's threads
+	// (GroupSched); nil when the group was not traced.
+	Sched *SchedStats `json:"sched,omitempty"`
 	// Limitations explain what this trace could not observe.
 	Limitations []string `json:"limitations"`
 }
@@ -152,6 +205,7 @@ type Filter struct {
 	Interfaces []InterfaceFilter `json:"interfaces,omitempty"`
 	Addresses  []string          `json:"addresses,omitempty"`
 	Unfiltered bool              `json:"unfiltered,omitempty"`
+	Cgroups    []CgroupFilter    `json:"cgroups,omitempty"`
 	MaxEvents  int               `json:"maxEvents"`
 	RingBytes  int               `json:"ringBytes"`
 }
@@ -274,4 +328,110 @@ func AddrKey(a netip.Addr) [16]uint8 {
 		return netip.AddrFrom16(a.As16()).As16()
 	}
 	return a.As16()
+}
+
+// Thread classes for run-queue statistics.
+const (
+	ClassVCPU  = "vcpu"  // QEMU vCPU threads ("CPU <n>/KVM")
+	ClassVhost = "vhost" // vhost-net kernel workers ("vhost-<pid>")
+	ClassOther = "other"
+)
+
+// classNames is indexed by the kernel's class number.
+var classNames = []string{ClassVCPU, ClassVhost, ClassOther}
+
+// SchedStats are CPU scheduling measurements for the traced cgroups.
+type SchedStats struct {
+	// Classes holds run-queue latency per thread class: the time from a
+	// thread becoming runnable (woken, or preempted while runnable) until
+	// it runs again.
+	Classes []RunqClass `json:"classes"`
+	// Preempted and Voluntary count switch-outs of target threads:
+	// involuntary (preempted while runnable) and voluntary (blocked).
+	Preempted uint64 `json:"preempted"`
+	Voluntary uint64 `json:"voluntarySwitches"`
+	// Preemptors are the cgroups whose tasks took the CPU from a target
+	// thread, most frequent first.
+	Preemptors []Preemptor `json:"preemptors"`
+}
+
+// RunqClass is the run-queue latency distribution of one thread class.
+// Percentiles come from a log2 histogram and are reported as the upper
+// bound of the bucket that contains them ("at most").
+type RunqClass struct {
+	Class      string       `json:"class"`
+	Samples    uint64       `json:"samples"`
+	AvgMicros  float64      `json:"avgMicros"`
+	MaxMicros  float64      `json:"maxMicros"`
+	P50LeMicro uint64       `json:"p50LeMicros"`
+	P90LeMicro uint64       `json:"p90LeMicros"`
+	P99LeMicro uint64       `json:"p99LeMicros"`
+	Histogram  []RunqBucket `json:"histogram"`
+}
+
+// RunqBucket counts waits shorter than LeMicros (and at least half of it,
+// except for the first bucket, which starts at 0).
+type RunqBucket struct {
+	LeMicros uint64 `json:"leMicros"`
+	Count    uint64 `json:"count"`
+}
+
+// Preemptor is a cgroup that preempted target threads.
+type Preemptor struct {
+	CgroupID    uint64 `json:"cgroupID"`
+	Path        string `json:"path,omitempty"`
+	PodUID      string `json:"podUID,omitempty"`
+	TargetClass string `json:"targetClass"`
+	Count       uint64 `json:"count"`
+	// SameTarget is true when the preempting task belongs to the traced
+	// cgroups (for example a vCPU thread preempted by the VM's own vhost
+	// worker).
+	SameTarget bool `json:"sameTarget"`
+}
+
+// bucketBound is the exclusive upper bound, in microseconds, of log2
+// bucket b: bucket 0 holds [0,2), bucket b holds [2^b, 2^(b+1)).
+func bucketBound(b int) uint64 { return uint64(1) << uint(b+1) }
+
+// runqClass summarizes one class from its histogram and totals.
+func runqClass(name string, hist []uint64, count, sumNs, maxNs uint64) RunqClass {
+	rc := RunqClass{Class: name, Samples: count, Histogram: []RunqBucket{}}
+	var total uint64
+	for b, n := range hist {
+		total += n
+		if n > 0 {
+			rc.Histogram = append(rc.Histogram, RunqBucket{LeMicros: bucketBound(b), Count: n})
+		}
+	}
+	if count > 0 {
+		rc.AvgMicros = float64(sumNs) / float64(count) / 1000
+		rc.MaxMicros = float64(maxNs) / 1000
+	}
+	pct := func(q float64) uint64 {
+		if total == 0 {
+			return 0
+		}
+		need := uint64(q*float64(total) + 0.999999)
+		var cum uint64
+		for b, n := range hist {
+			cum += n
+			if cum >= need {
+				return bucketBound(b)
+			}
+		}
+		return bucketBound(len(hist) - 1)
+	}
+	rc.P50LeMicro, rc.P90LeMicro, rc.P99LeMicro = pct(0.50), pct(0.90), pct(0.99)
+	return rc
+}
+
+var podInPath = regexp.MustCompile(`pod([0-9a-f]{8}[-_][0-9a-f]{4}[-_][0-9a-f]{4}[-_][0-9a-f]{4}[-_][0-9a-f]{12})`)
+
+// podUIDFromCgroup extracts a kubelet pod UID from a cgroup path.
+func podUIDFromCgroup(path string) string {
+	m := podInPath.FindStringSubmatch(path)
+	if m == nil {
+		return ""
+	}
+	return strings.ReplaceAll(m[1], "_", "-")
 }

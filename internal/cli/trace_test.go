@@ -78,7 +78,25 @@ func (f *fakeTracer) env() HostEnv {
 		Tracer: TracerEnv{
 			Run: func(_ context.Context, o ebpf.Options, m ebpf.Meta) (*ebpf.Trace, error) {
 				f.opts, f.meta = o, m
+				var sched *ebpf.SchedStats
+				if len(o.Cgroups) > 0 {
+					sched = &ebpf.SchedStats{
+						Preempted: 260, Voluntary: 4100,
+						Classes: []ebpf.RunqClass{
+							{Class: ebpf.ClassVCPU, Samples: 3000, AvgMicros: 1800, MaxMicros: 12100, P50LeMicro: 512, P90LeMicro: 4096, P99LeMicro: 16384,
+								Histogram: []ebpf.RunqBucket{{LeMicros: 512, Count: 1600}, {LeMicros: 4096, Count: 1100}, {LeMicros: 16384, Count: 300}}},
+							{Class: ebpf.ClassVhost, Samples: 900, AvgMicros: 40, MaxMicros: 300, P50LeMicro: 32, P90LeMicro: 128, P99LeMicro: 256,
+								Histogram: []ebpf.RunqBucket{{LeMicros: 32, Count: 600}, {LeMicros: 256, Count: 300}}},
+						},
+						Preemptors: []ebpf.Preemptor{
+							{CgroupID: 777, Path: "/kubepods/burstable/pod9f6d1f0e-0000-4000-8000-0000000000aa/batch", PodUID: "9f6d1f0e-0000-4000-8000-0000000000aa", TargetClass: ebpf.ClassVCPU, Count: 230},
+							{CgroupID: 502, Path: "/kubepods/pod" + fixturePodUID + "/compute", TargetClass: ebpf.ClassVCPU, Count: 20, SameTarget: true},
+							{CgroupID: 1, Path: "/", TargetClass: ebpf.ClassVCPU, Count: 10},
+						},
+					}
+				}
 				return &ebpf.Trace{
+					Sched:         sched,
 					SchemaVersion: ebpf.SchemaVersion, NodeName: m.NodeName, Target: m.Target,
 					StartedAt: "2026-01-01T00:00:00Z", EndedAt: "2026-01-01T00:00:30Z",
 					Events: []ebpf.Event{
@@ -99,6 +117,15 @@ func (f *fakeTracer) env() HostEnv {
 			},
 			ResolveInterface: func(_, name string) (ebpf.InterfaceFilter, error) {
 				return ebpf.InterfaceFilter{Name: name, Index: 5, NetnsID: 1}, nil
+			},
+			FindPodCgroups: func(uid string) ([]ebpf.CgroupFilter, error) {
+				if uid != fixturePodUID {
+					return nil, errors.New("unknown pod")
+				}
+				return []ebpf.CgroupFilter{{ID: 501, Path: "/kubepods/pod" + uid}, {ID: 502, Path: "/kubepods/pod" + uid + "/compute"}}, nil
+			},
+			ResolveCgroup: func(path string) ([]ebpf.CgroupFilter, error) {
+				return []ebpf.CgroupFilter{{ID: 900, Path: path}}, nil
 			},
 		},
 	}
@@ -134,7 +161,7 @@ func TestHostTraceWithPlan(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, stderr)
 	}
-	if ft.opts.Duration != 20*time.Second || len(ft.opts.Interfaces) != 2 || len(ft.opts.Addresses) != 1 || ft.opts.Addresses[0].String() != "10.244.3.40" {
+	if ft.opts.Duration != 20*time.Second || len(ft.opts.Interfaces) != 2 || len(ft.opts.Addresses) != 1 || ft.opts.Addresses[0].String() != "10.244.3.40" || len(ft.opts.Cgroups) != 2 {
 		t.Errorf("tracer options %+v", ft.opts)
 	}
 	if ft.meta.NodeName != "worker-3" || ft.meta.Target == nil || ft.meta.Target.PodUID != fixturePodUID {
@@ -209,5 +236,37 @@ func TestDiagnoseTraceMismatch(t *testing.T) {
 	}
 	if _, err := run(t, clients, "diagnose", "vm/web-04", "-n", "demo", "--trace", file); err == nil {
 		t.Error("wrong schema must be rejected")
+	}
+}
+
+func TestHostTraceSchedWithoutCgroupV2(t *testing.T) {
+	plan := writePlan(t)
+	ft := &fakeTracer{}
+	env := ft.env()
+	env.Tracer.FindPodCgroups = func(string) ([]ebpf.CgroupFilter, error) {
+		return nil, errors.New("no cgroup v2 hierarchy is mounted")
+	}
+	file := filepath.Join(t.TempDir(), "trace.json")
+	if _, _, err := runHostEnv(t, env, "host", "trace", "--plan", plan, "--file", file); err != nil {
+		t.Fatalf("a missing cgroup v2 must not fail the trace: %v", err)
+	}
+	for _, g := range ft.opts.Events {
+		if g == ebpf.GroupSched {
+			t.Errorf("sched must be dropped: %v", ft.opts.Events)
+		}
+	}
+	tr, err := traceplan.LoadTrace(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, l := range tr.Limitations {
+		found = found || strings.Contains(l, "CPU scheduling not measured")
+	}
+	if !found {
+		t.Errorf("limitation not recorded: %v", tr.Limitations)
+	}
+	if _, _, err := runHostEnv(t, ft.env(), "host", "trace", "--cgroup", "/some/cg", "--events", "sched"); err != nil || len(ft.opts.Cgroups) != 1 {
+		t.Errorf("--cgroup: %v %+v", err, ft.opts.Cgroups)
 	}
 }

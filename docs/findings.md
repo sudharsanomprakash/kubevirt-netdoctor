@@ -73,6 +73,24 @@ inspected state is consistent; it does **not** mean the network works.
 | `HOST_ROUTE_REJECTED` | Error | Confirmed | The node's best route is a blackhole, unreachable or prohibit route. |
 | `HOST_ROUTE_EGRESS_DOWN` | Error | Confirmed | The node's route uses an interface that is down. |
 
+### Kernel trace findings (require `--trace`, experimental)
+
+They come from a trace recorded with `kubectl-netdoctor host trace --plan`. Counts include
+only events tied to the VM: DirectlyAttributed or Correlated (see `docs/ebpf.md`).
+
+| ID | Severity | Category | Raised when |
+| --- | --- | --- | --- |
+| `TRACE_TARGET_MISMATCH` | Warning | Confirmed | The trace was not taken for the VM's current virt-launcher pod (it restarted or migrated). The trace is not used. |
+| `TRACE_DROPS` | Warning | Confirmed / Suspected | The kernel dropped packets of the VM's traffic. Confirmed when at least one drop is directly attributed; evidence lists the kernel drop reasons. |
+| `TRACE_TCP_RETRANSMITS` | Warning | Confirmed / Suspected | TCP retransmissions on sockets the host terminates. A guest's own TCP stack is not visible to the host. |
+| `TRACE_TCP_RESETS` | Info | Confirmed / Suspected | TCP resets were sent or received. |
+| `TRACE_CPU_RUNQ_LATENCY` | Info / Warning | Confirmed | How long the VM's vCPU and vhost-net threads waited for a CPU (median, p99, worst, histogram). Warning when the p99 is 4096 µs or more, meaning at least 1% of wakeups waited a full scheduler tick. Requires at least 20 wakeups. |
+| `TRACE_NOISY_NEIGHBOR` | Info / Warning | Suspected | Tasks outside the launcher pod preempted the VM's threads; the top preempting cgroups or pods are listed. Warning when it coincides with a `TRACE_CPU_RUNQ_LATENCY` warning. The preemptions are observed; their causal role is an inference. |
+| `TRACE_AMBIGUOUS_EVENTS` | Info | Suspected | Events matched only addresses other workloads can share, so they are not counted. |
+| `TRACE_EVENTS_LOST` | Info | Unavailable | Events were lost (ring buffer full) or beyond the event limit; counts are lower bounds. |
+| `TRACE_HOOK_UNAVAILABLE` | Info | Unavailable | A kernel hook could not be attached. |
+| `TRACE_NO_EVENTS` | Info | Confirmed | No drops, retransmissions or resets were attributed during the window. This covers the window only and does not show that connectivity works. |
+
 ### Coverage
 
 | ID | Severity | Category | Raised when |
