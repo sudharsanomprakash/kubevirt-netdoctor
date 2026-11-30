@@ -127,7 +127,10 @@ reports, per program and in total:
 - average nanoseconds per run;
 - CPU time as a percentage of one core over the window.
 
-These are kernel measurements, not estimates. On the development VM the end-to-end test
+These are kernel measurements, not estimates. The `sched` hooks run on every context switch on the node,
+filtered or not, so their cost grows with the node's switch rate: the noisy-neighbor test
+measured 0.04% of one core on the development VM and 0.46% on a busier GitHub-hosted CI
+runner. Trace only as long as needed. On the development VM the end-to-end test
 measured about 0.008% of one core at roughly 1,200 ns per run.
 
 ## Tests

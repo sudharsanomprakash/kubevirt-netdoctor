@@ -138,6 +138,15 @@ Any executable named `kubectl-netdoctor` on the `PATH` is available as `kubectl 
 The Linux binaries are statically linked, so the same file can be copied to a node for
 `host collect` and `host trace`.
 
+### krew
+
+A krew manifest is in [`.krew/netdoctor.yaml`](.krew/netdoctor.yaml). Until netdoctor is
+listed in the krew index, install it from the manifest:
+
+```sh
+kubectl krew install --manifest-url=https://raw.githubusercontent.com/sudharsanomprakash/kubevirt-netdoctor/main/.krew/netdoctor.yaml
+```
+
 ### From source
 
 Requires Go 1.26 or newer:
