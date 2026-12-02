@@ -228,6 +228,11 @@ func correlateLinuxBridge(p *NetworkPath, snap *host.Snapshot) {
 		p.DeviceState, p.DeviceReason = Missing, "no interface with this name in the host snapshot"
 		return
 	}
+	if br.DetailsUnavailable {
+		p.DeviceState = Unknown
+		p.DeviceReason = "its detailed link attributes could not be read, so its type and VLAN filtering are unknown"
+		return
+	}
 	if br.Kind != "bridge" {
 		p.DeviceState = Missing
 		p.DeviceReason = fmt.Sprintf("%s exists but is a %q device, not a Linux bridge", br.Name, kindName(br.Kind))
@@ -237,6 +242,9 @@ func correlateLinuxBridge(p *NetworkPath, snap *host.Snapshot) {
 	for _, m := range snap.Members(br.Name) {
 		if isPodSide(m) {
 			continue
+		}
+		if m.DetailsUnavailable {
+			p.Notes = append(p.Notes, fmt.Sprintf("detailed link attributes of %s could not be read: its type and any bond or VLAN sub-interface checks are unknown", m.Name))
 		}
 		u := linuxUplink(m, snap, 0)
 		if vlans, ok := snap.PortVLANs(m.Name); ok {
@@ -261,6 +269,9 @@ func correlateMacvlan(p *NetworkPath, snap *host.Snapshot) {
 		return
 	}
 	p.DeviceState, p.Device = Found, linuxDevice(master, kindName(master.Kind))
+	if master.DetailsUnavailable {
+		p.Notes = append(p.Notes, fmt.Sprintf("detailed link attributes of %s could not be read: its type and any bond or VLAN sub-interface checks are unknown", master.Name))
+	}
 	p.Uplinks = []Uplink{linuxUplink(master, snap, 0)}
 }
 

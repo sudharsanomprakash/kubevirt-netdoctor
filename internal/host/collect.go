@@ -61,7 +61,13 @@ type CollectOptions struct {
 // argument is an OVS bridge name read from OVSDB, validated by
 // validBridgeName before use.
 var (
-	cmdLinks       = []string{"ip", "-j", "-d", "link", "show"}
+	cmdLinks = []string{"ip", "-j", "-d", "link", "show"}
+	// cmdLinksBasic and cmdLinkDetails are the fallback when cmdLinks fails:
+	// some iproute2 builds crash while printing details of one device type.
+	// The only dynamic argument is an interface name read from
+	// cmdLinksBasic, validated by validInterfaceName before use.
+	cmdLinksBasic  = []string{"ip", "-j", "link", "show"}
+	cmdLinkDetails = []string{"ip", "-j", "-d", "link", "show", "dev"}
 	cmdAddrs       = []string{"ip", "-j", "addr", "show"}
 	cmdRoutes4     = []string{"ip", "-j", "-4", "route", "show", "table", "all"}
 	cmdRoutes6     = []string{"ip", "-j", "-6", "route", "show", "table", "all"}
@@ -78,6 +84,16 @@ var (
 var bridgeNameRE = regexp.MustCompile(`^[A-Za-z0-9_.:][A-Za-z0-9_.:-]{0,63}$`)
 
 func validBridgeName(name string) bool { return bridgeNameRE.MatchString(name) }
+
+// validInterfaceName accepts names the kernel allows (at most 15 bytes, no
+// slash or whitespace) and rejects a leading dash, so a name can never be
+// parsed as an option.
+func validInterfaceName(name string) bool {
+	if name == "" || len(name) > 15 || name[0] == '-' {
+		return false
+	}
+	return !strings.ContainsAny(name, "/ \t\n\r\x00:")
+}
 
 type collector struct {
 	ctx     context.Context
@@ -158,16 +174,89 @@ func isPermissionError(msg string) bool {
 	return strings.Contains(m, "permission denied") || strings.Contains(m, "operation not permitted")
 }
 
-func (c *collector) collectLinux(procFS fs.FS) {
-	if out, ok := c.run(SourceLinks, cmdLinks); ok {
-		links, err := ParseLinks(out)
-		if err != nil {
-			c.record(SourceLinks, StatusFailed, cmdLinks, err.Error())
-		} else {
+// exec runs a command without recording its outcome.
+func (c *collector) exec(argv []string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(c.ctx, c.timeout)
+	defer cancel()
+	out, err := c.runner.Run(ctx, argv[0], argv[1:]...)
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		err = fmt.Errorf("timed out after %s", c.timeout)
+	}
+	return out, err
+}
+
+func (c *collector) collectLinks() {
+	if _, err := c.runner.LookPath(cmdLinks[0]); err != nil {
+		c.record(SourceLinks, StatusNotInstalled, cmdLinks, cmdLinks[0]+" is not installed")
+		return
+	}
+	out, err := c.exec(cmdLinks)
+	if err == nil {
+		links, perr := ParseLinks(out)
+		if perr == nil {
 			c.snap.Interfaces = links
 			c.record(SourceLinks, StatusOK, cmdLinks, "")
+			return
 		}
+		err = perr
 	}
+	if c.ctx.Err() != nil {
+		c.record(SourceLinks, StatusFailed, cmdLinks, err.Error())
+		return
+	}
+	c.collectLinksPerInterface(err)
+}
+
+// collectLinksPerInterface is the fallback when the bulk detailed dump
+// failed (bulkErr). Basic attributes come from one dump without details;
+// details are then read one interface at a time, so a device that breaks
+// iproute2 costs only its own details.
+func (c *collector) collectLinksPerInterface(bulkErr error) {
+	out, err := c.exec(cmdLinksBasic)
+	var links []Interface
+	if err == nil {
+		links, err = ParseLinks(out)
+	}
+	if err != nil {
+		c.record(SourceLinks, StatusFailed, cmdLinks, fmt.Sprintf("%v; without details: %v", bulkErr, err))
+		return
+	}
+	var missing []string
+	for i := range links {
+		name := links[i].Name
+		if !validInterfaceName(name) {
+			links[i].DetailsUnavailable = true
+			missing = append(missing, name)
+			continue
+		}
+		out, err := c.exec(append(append([]string{}, cmdLinkDetails...), name))
+		var one []Interface
+		if err == nil {
+			one, err = ParseLinks(out)
+		}
+		if err != nil || len(one) != 1 || one[0].Name != name {
+			if c.ctx.Err() != nil {
+				return
+			}
+			links[i].DetailsUnavailable = true
+			missing = append(missing, name)
+			continue
+		}
+		links[i] = one[0]
+	}
+	c.snap.Interfaces = links
+	c.record(SourceLinks, StatusOK, cmdLinksBasic, fmt.Sprintf("%s failed (%v); details were read per interface", strings.Join(cmdLinks, " "), bulkErr))
+	if len(missing) == 0 {
+		c.record(SourceLinkDetails, StatusOK, cmdLinkDetails, "")
+		return
+	}
+	c.record(SourceLinkDetails, StatusFailed, cmdLinkDetails,
+		fmt.Sprintf("detailed attributes (type, VLAN, bridge, bond) could not be read for %d interface(s): %s; checks that need them were skipped for those interfaces",
+			len(missing), strings.Join(missing, ", ")))
+}
+
+func (c *collector) collectLinux(procFS fs.FS) {
+	c.collectLinks()
 	if out, ok := c.run(SourceAddresses, cmdAddrs); ok {
 		addrs, err := ParseAddresses(out)
 		if err != nil {

@@ -33,7 +33,10 @@ type Snapshot struct {
 
 // Source names.
 const (
-	SourceLinks       = "links"
+	SourceLinks = "links"
+	// SourceLinkDetails is recorded only when the bulk detailed link dump
+	// failed and details were read per interface instead.
+	SourceLinkDetails = "link-details"
 	SourceAddresses   = "addresses"
 	SourceRoutes      = "routes"
 	SourceNeighbors   = "neighbors"
@@ -107,6 +110,11 @@ type Interface struct {
 	Bridge     *BridgeInfo     `json:"bridge,omitempty"`
 	Bond       *BondInfo       `json:"bond,omitempty"`
 	BondMember *BondMemberInfo `json:"bondMember,omitempty"`
+
+	// DetailsUnavailable is set when only the basic link attributes could be
+	// read: Kind, VLAN, Bridge, Bond and BondMember are then unknown, not
+	// absent.
+	DetailsUnavailable bool `json:"detailsUnavailable,omitempty"`
 }
 
 // IsDown reports whether the interface is administratively or operationally

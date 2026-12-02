@@ -130,7 +130,8 @@ reports, per program and in total:
 These are kernel measurements, not estimates. The `sched` hooks run on every context switch on the node,
 filtered or not, so their cost grows with the node's switch rate: the noisy-neighbor test
 measured 0.04% of one core on the development VM and 0.46% on a busier GitHub-hosted CI
-runner. Trace only as long as needed. On the development VM the end-to-end test
+runner. On the KubeVirt lab node, with a CPU burner on every CPU, the full trace measured
+0.72% (about 370 ns per run). Trace only as long as needed. On the development VM the end-to-end test
 measured about 0.008% of one core at roughly 1,200 ns per run.
 
 ## Tests
@@ -160,4 +161,11 @@ The following hook groups are not implemented yet:
 - QEMU/vhost and tap queues;
 - the OVS kernel datapath.
 
-The tracer has not yet been validated against a live KubeVirt virt-launcher pod.
+## Live validation
+
+The KubeVirt lab (`hack/lab`) runs the tracer against a real virt-launcher pod:
+
+- Scenario I: the launcher netns is found from the pod cgroup, packets are counted on KubeVirt's `tap…`, `k6t-…` and `…-nic` interfaces, and drops are attributed DirectlyAttributed.
+- Scenario L: vCPU and vhost-net run-queue latency are measured with a CPU-burning pod on every CPU, and the burner is named as a preemptor of the VM's threads.
+
+Results are recorded in [implementation-status.md](implementation-status.md).

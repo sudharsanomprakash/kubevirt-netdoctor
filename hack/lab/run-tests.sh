@@ -249,6 +249,10 @@ scenario_noisy() {
 		    - name: burn
 		      image: docker.io/library/busybox:1.36
 		      command: ["sh", "-c", "for i in \$(seq $ncpu); do (while :; do :; done) & done; wait"]
+		      # A CPU request makes the pod Burstable. Without one it is BestEffort, whose
+		      # cgroup gets the minimum CPU weight, and the kernel rarely lets it displace
+		      # the VM: the first live run saw no preemption by it at all.
+		      resources: {requests: {cpu: "2"}}
 	EOF
 	kubectl -n "$NS" wait pod noisy-neighbor --for=condition=Ready --timeout=180s >/dev/null || { fail "noisy pod did not start"; return; }
 	local noisy_uid plan="$OUT/noisy-plan.json" trace="$OUT/noisy-trace.json"

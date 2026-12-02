@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -237,6 +238,7 @@ func TestParseOVSFlows(t *testing.T) {
 // fakeRunner maps command lines to fixture files or errors.
 type fakeRunner struct {
 	files          map[string]string
+	data           map[string][]byte
 	errs           map[string]error
 	missing        map[string]bool
 	executed       []string
@@ -259,6 +261,9 @@ func (f *fakeRunner) Run(ctx context.Context, name string, args ...string) ([]by
 	}
 	if err, ok := f.errs[line]; ok {
 		return nil, err
+	}
+	if d, ok := f.data[line]; ok {
+		return d, nil
 	}
 	file, ok := f.files[line]
 	if !ok {
@@ -417,6 +422,92 @@ func TestNamesAgree(t *testing.T) {
 	} {
 		if got := NamesAgree(tc.node, tc.hostname); got != tc.want {
 			t.Errorf("NamesAgree(%q, %q) = %v", tc.node, tc.hostname, got)
+		}
+	}
+}
+
+// TestCollectLinkDetailsFallback reproduces a lab host whose iproute2 crashed
+// on "ip -j -d link show": basic attributes still come from one dump, and
+// details are read per interface, so only the interface that breaks
+// iproute2 loses them, and it is flagged rather than guessed.
+func TestCollectLinkDetailsFallback(t *testing.T) {
+	var full []map[string]any
+	if err := json.Unmarshal(read(t, "ip-link.json"), &full); err != nil {
+		t.Fatal(err)
+	}
+	segv := errors.New("signal: segmentation fault (core dumped)")
+	r := &fakeRunner{
+		files: allCommands(),
+		data:  map[string][]byte{},
+		errs:  map[string]error{strings.Join(cmdLinks, " "): segv},
+	}
+	var basic []map[string]any
+	for _, l := range full {
+		name := l["ifname"].(string)
+		one, _ := json.Marshal([]map[string]any{l})
+		r.data[strings.Join(cmdLinkDetails, " ")+" "+name] = one
+		b := map[string]any{}
+		for k, v := range l {
+			if k != "linkinfo" {
+				b[k] = v
+			}
+		}
+		basic = append(basic, b)
+	}
+	r.data[strings.Join(cmdLinksBasic, " ")], _ = json.Marshal(basic)
+	r.errs[strings.Join(cmdLinkDetails, " ")+" eno2"] = segv
+
+	snap, err := Collect(context.Background(), r, procFS(t), CollectOptions{SkipOVS: true, Now: fixedNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	links, _ := snap.Source(SourceLinks)
+	if links.Status != StatusOK || !strings.Contains(links.Message, "segmentation fault") {
+		t.Errorf("links: %+v", links)
+	}
+	details, _ := snap.Source(SourceLinkDetails)
+	if details.Status != StatusFailed || !strings.Contains(details.Message, "eno2") || strings.Contains(details.Message, "br1") {
+		t.Errorf("link-details: %+v", details)
+	}
+	if len(snap.Interfaces) != len(full) {
+		t.Fatalf("interfaces: got %d, want %d", len(snap.Interfaces), len(full))
+	}
+	br := snap.FindInterface("br1")
+	if br.DetailsUnavailable || br.Kind != "bridge" || br.Bridge == nil || len(br.Addresses) != 2 {
+		t.Errorf("br1 details must come from the per-interface read: %+v", br)
+	}
+	if v := snap.FindInterface("bond0.100"); v.VLAN == nil || v.VLAN.ID != 100 {
+		t.Errorf("bond0.100: %+v", v)
+	}
+	eno2 := snap.FindInterface("eno2")
+	if !eno2.DetailsUnavailable || eno2.BondMember != nil || eno2.Master != "bond0" || eno2.OperState == "" {
+		t.Errorf("eno2 must keep basic attributes and be flagged: %+v", eno2)
+	}
+}
+
+func TestCollectLinksFailWithoutFallback(t *testing.T) {
+	segv := errors.New("signal: segmentation fault (core dumped)")
+	r := &fakeRunner{files: allCommands(), errs: map[string]error{
+		strings.Join(cmdLinks, " "):      segv,
+		strings.Join(cmdLinksBasic, " "): segv,
+	}}
+	snap, _ := Collect(context.Background(), r, procFS(t), CollectOptions{SkipOVS: true, Now: fixedNow})
+	links, _ := snap.Source(SourceLinks)
+	if links.Status != StatusFailed || len(snap.Interfaces) != 0 {
+		t.Errorf("links: %+v, interfaces %d", links, len(snap.Interfaces))
+	}
+	if _, ok := snap.Source(SourceLinkDetails); ok {
+		t.Error("link-details must not be recorded when no links were collected")
+	}
+}
+
+func TestInterfaceNameValidation(t *testing.T) {
+	for name, want := range map[string]bool{
+		"eth0": true, "bond0.100": true, "tap1dba23260aa": true, "k6t-eth0": true,
+		"": false, "-help": false, "a/b": false, "a b": false, "eth0:1": false, strings.Repeat("a", 16): false,
+	} {
+		if got := validInterfaceName(name); got != want {
+			t.Errorf("validInterfaceName(%q) = %v, want %v", name, got, want)
 		}
 	}
 }

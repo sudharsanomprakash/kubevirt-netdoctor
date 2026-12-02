@@ -31,7 +31,7 @@ early pre-release of what is validated today.
 | 4.3 / 5.1–5.2 Kernel: drops, TCP | Done (validated live) | kfree_skb with reason and location; retransmit, resets, state; interface counts. **Missing:** RTT/congestion beyond srtt, TCP timeouts, fragmentation |
 | 5.3 UDP/DNS | Not started | |
 | 5.4 Routing/conntrack | Not started | |
-| 5.5 Softirq/scheduling | Partial | **Run-queue latency of the VM's vCPU and vhost-net threads, and noisy-neighbor preemption by cgroup or pod** (`sched` group; `TRACE_CPU_RUNQ_LATENCY`, `TRACE_NOISY_NEIGHBOR`). Validated on a real kernel (`TestTraceSchedNoisyNeighbor`); live KubeVirt validation is lab scenario L (pending a lab run). **Missing:** softirq time, receive backlog |
+| 5.5 Softirq/scheduling | Partial | **Run-queue latency of the VM's vCPU and vhost-net threads, and noisy-neighbor preemption by cgroup or pod** (`sched` group; `TRACE_CPU_RUNQ_LATENCY`, `TRACE_NOISY_NEIGHBOR`). Validated on a real kernel (`TestTraceSchedNoisyNeighbor`); live on KubeVirt in lab scenario L (2026-12-02): vCPU and vhost-net wait times measured, and the CPU-burning pod named as a preemptor of the VM's threads. **Missing:** softirq time, receive backlog |
 | 5.6 QEMU/virtio/vhost | Not started | Launcher netns and tap/k6t interface counts only |
 | 5.7 OVS runtime/datapath | Partial | Config and flow summary. **Missing:** datapath stats, upcalls, drops |
 | 5.8 eBPF runtime management | Done | Feature detection, CO-RE, bounded buffers, lost-event accounting, overhead, clean detach. Rate limiting is buffer-bound only |
@@ -41,10 +41,10 @@ early pre-release of what is validated today.
 | 10 Active probes (`probe`) | Not started | |
 | 11 Correlation engine | Partial | Rules with evidence, categories and attribution. **Missing:** a unified evidence-record schema and timelines |
 | 12 CLI | Mostly done | inspect, topology, diagnose, trace, report, capabilities, version, `--fail-on`. **Missing:** `probe` |
-| 13 Host collector | Partial | Snapshot, trace, capabilities. **Missing:** snapshot comparison |
+| 13 Host collector | Partial | Snapshot (with a per-interface fallback when `ip -j -d link show` crashes), trace, capabilities. **Missing:** snapshot comparison |
 | 14 Reporting | Mostly done | Text, JSON, DOT, Mermaid, bundles, redaction. **Missing:** evidence timeline, snapshot diff |
 | 15 Security | Partial | Read-only defaults, fixed command allowlist, redaction, archtest, Dependabot, CodeQL, secret scanning with push protection, a branch ruleset on `main`, private vulnerability reporting. govulncheck in review (#20); it already found GO-2026-6859 (fixed by moving to go1.26.11). **Missing:** written threat model |
-| 16 Tests | Partial | Unit, golden, fake cluster, netns, real-kernel eBPF, live KubeVirt lab (43/43). **Missing:** DNS, blackhole route, migration, performance suite beyond overhead |
+| 16 Tests | Partial | Unit, golden, fake cluster, netns, real-kernel eBPF, live KubeVirt lab (46/46 on v0.1.1 code). **Missing:** DNS, blackhole route, migration, performance suite beyond overhead |
 | 17 CI/CD | Mostly done | Lint, tests, BPF build, kernel tests, cross-compile, tag-driven release. **Missing:** vulnerability scanning, reproducibility check |
 | 18 Docs | Mostly done | README, CLI, eBPF, findings, CNI support, agents, lab. **Missing:** threat model, compatibility matrix page |
 
@@ -93,7 +93,7 @@ early pre-release of what is validated today.
 | `capabilities` (cluster) and `host capabilities` (node, verifier load) | Done | golden `capabilities.txt`, `TestCapabilitiesDegraded`, real verifier load on 6.18 |
 | `topology -o dot|mermaid` | Done | goldens validated with Graphviz and the Mermaid parser |
 | CI: BPF -Werror compile, bindings drift, real-kernel tests as root | Done (local) / pending first CI run | PR #9 |
-| Live validation against a KubeVirt virt-launcher pod | Done | Lab run 2026-11-20 (see "Live lab validation") |
+| Live validation against a KubeVirt virt-launcher pod | Done | Lab runs 2026-11-20 and 2026-12-02 (see "Live lab validation") |
 
 ## Live lab validation
 
@@ -148,6 +148,29 @@ Bugs and gaps found by the lab:
   - KubeVirt v1.10 container disks need containerd 2.1 or newer.
   - On Kubernetes 1.33 they also need the `ImageVolume` feature gate.
 - **Open: scenario J is informational and recorded no drops.** Its traffic (app pod to gateway) does not involve the VM, so the VM's filter correctly excluded it. A VM-originated fault trace is still to be added.
+
+### Re-run on v0.1.1 code (2026-12-02)
+
+The same lab VM, restarted, with `main` at the v0.1.1 code plus the fixes below.
+
+**Result: 46 passed, 0 failed** (scenarios A–L).
+
+The first attempt (39 passed, 7 failed) found two problems:
+
+- **iproute2 crash, fixed in the host collector.** On the lab host, `ip -j -d link show` (iproute2 6.1.0) segfaulted. Reading each interface with `ip -j -d link show dev <name>` worked for every interface, so only the full dump crashes. The collector discarded the whole links source, so every Linux bridge, bond, VLAN and MTU check on `vm-bridge` was skipped. Now it falls back to a basic dump plus per-interface details. An interface whose details still cannot be read is flagged and left out of type-dependent checks, never guessed.
+- **Scenario L test design, fixed in the lab.** The CPU burner had no CPU request, so it was BestEffort with the minimum CPU weight. The scheduler favored the VM, and the burner never appeared among the preemptors. It now requests 2 CPUs (Burstable).
+
+Scenario L (noisy neighbor, burner on every CPU) after the fix:
+
+| Thread class | Wakeups | Median wait | p99 wait |
+| --- | --- | --- | --- |
+| vCPU | 91 | ≤ 16 µs | ≤ 8,192 µs |
+| vhost-net | 43 | ≤ 16 µs | ≤ 2,048 µs |
+| other (launcher) | 1,033 | ≤ 8 µs | ≤ 4,096 µs |
+
+- The burner pod was named as a preemptor of the VM's launcher threads (6 times), and `diagnose --trace` reported `TRACE_NOISY_NEIGHBOR`.
+- In this run it was not among the preemptors of the vCPU threads themselves. The vCPU p99 wait rose from ≤ 2,048 µs (the BestEffort burner) to ≤ 8,192 µs.
+- Tracer overhead with the `sched` hooks on this busy node: about 388k program runs at about 370 ns each, 0.72% of one core over the trace window.
 
 ## CLI contract
 
