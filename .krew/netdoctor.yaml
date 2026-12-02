@@ -3,7 +3,7 @@ kind: Plugin
 metadata:
   name: netdoctor
 spec:
-  version: v0.1.1
+  version: v0.1.2
   homepage: https://github.com/sudharsanomprakash/kubevirt-netdoctor
   shortDescription: Diagnose KubeVirt virtual machine networking
   description: |
@@ -23,59 +23,59 @@ spec:
       matchLabels:
         os: linux
         arch: amd64
-    uri: https://github.com/sudharsanomprakash/kubevirt-netdoctor/releases/download/v0.1.1/kubectl-netdoctor_v0.1.1_linux_amd64.tar.gz
-    sha256: 9d42a084cee5f03828a0600daab87b008b7bf260a85fa466662ce431f4038147
+    uri: https://github.com/sudharsanomprakash/kubevirt-netdoctor/releases/download/v0.1.2/kubectl-netdoctor_v0.1.2_linux_amd64.tar.gz
+    sha256: 2c8816fe538ed599f1c15fe7b74cfbf0cc74f78de24a43cb7dc938372eb14eee
     files:
-    - from: kubectl-netdoctor_v0.1.1_linux_amd64/kubectl-netdoctor
+    - from: kubectl-netdoctor_v0.1.2_linux_amd64/kubectl-netdoctor
       to: .
-    - from: kubectl-netdoctor_v0.1.1_linux_amd64/LICENSE
+    - from: kubectl-netdoctor_v0.1.2_linux_amd64/LICENSE
       to: .
     bin: kubectl-netdoctor
   - selector:
       matchLabels:
         os: linux
         arch: arm64
-    uri: https://github.com/sudharsanomprakash/kubevirt-netdoctor/releases/download/v0.1.1/kubectl-netdoctor_v0.1.1_linux_arm64.tar.gz
-    sha256: 71aa7daa96a4747d879b1f0ae220ddfa0fe9fc1a09d66eb74c51a56240e840c9
+    uri: https://github.com/sudharsanomprakash/kubevirt-netdoctor/releases/download/v0.1.2/kubectl-netdoctor_v0.1.2_linux_arm64.tar.gz
+    sha256: 6738a9d497d2fd15aaad0938a684af5b4c67f4fc5cea14013033ff4b4302f44b
     files:
-    - from: kubectl-netdoctor_v0.1.1_linux_arm64/kubectl-netdoctor
+    - from: kubectl-netdoctor_v0.1.2_linux_arm64/kubectl-netdoctor
       to: .
-    - from: kubectl-netdoctor_v0.1.1_linux_arm64/LICENSE
+    - from: kubectl-netdoctor_v0.1.2_linux_arm64/LICENSE
       to: .
     bin: kubectl-netdoctor
   - selector:
       matchLabels:
         os: darwin
         arch: amd64
-    uri: https://github.com/sudharsanomprakash/kubevirt-netdoctor/releases/download/v0.1.1/kubectl-netdoctor_v0.1.1_darwin_amd64.tar.gz
-    sha256: 8329afe282796b878ef73ae5a646298c5e2dee940688b10ef3d9d4dad7c090a2
+    uri: https://github.com/sudharsanomprakash/kubevirt-netdoctor/releases/download/v0.1.2/kubectl-netdoctor_v0.1.2_darwin_amd64.tar.gz
+    sha256: 618343a4b06bdd37a726e6ca9cdaf7a6a90063f270b5b3089457b25ac1bfab3c
     files:
-    - from: kubectl-netdoctor_v0.1.1_darwin_amd64/kubectl-netdoctor
+    - from: kubectl-netdoctor_v0.1.2_darwin_amd64/kubectl-netdoctor
       to: .
-    - from: kubectl-netdoctor_v0.1.1_darwin_amd64/LICENSE
+    - from: kubectl-netdoctor_v0.1.2_darwin_amd64/LICENSE
       to: .
     bin: kubectl-netdoctor
   - selector:
       matchLabels:
         os: darwin
         arch: arm64
-    uri: https://github.com/sudharsanomprakash/kubevirt-netdoctor/releases/download/v0.1.1/kubectl-netdoctor_v0.1.1_darwin_arm64.tar.gz
-    sha256: 80ad98247caaffd16ee81386c093ca2dab38e3823cecfe45f53708cb59d55599
+    uri: https://github.com/sudharsanomprakash/kubevirt-netdoctor/releases/download/v0.1.2/kubectl-netdoctor_v0.1.2_darwin_arm64.tar.gz
+    sha256: 5bc7d00e96d6a44c03c54d52e97b2b3b1dd58b2fd252833c65dc1068b290c44b
     files:
-    - from: kubectl-netdoctor_v0.1.1_darwin_arm64/kubectl-netdoctor
+    - from: kubectl-netdoctor_v0.1.2_darwin_arm64/kubectl-netdoctor
       to: .
-    - from: kubectl-netdoctor_v0.1.1_darwin_arm64/LICENSE
+    - from: kubectl-netdoctor_v0.1.2_darwin_arm64/LICENSE
       to: .
     bin: kubectl-netdoctor
   - selector:
       matchLabels:
         os: windows
         arch: amd64
-    uri: https://github.com/sudharsanomprakash/kubevirt-netdoctor/releases/download/v0.1.1/kubectl-netdoctor_v0.1.1_windows_amd64.tar.gz
-    sha256: 9ae6720841e7cf9547f9597ea2c00944fb7087d387156c8fde0efb441410298b
+    uri: https://github.com/sudharsanomprakash/kubevirt-netdoctor/releases/download/v0.1.2/kubectl-netdoctor_v0.1.2_windows_amd64.tar.gz
+    sha256: 658318e94e092d87a16aec34c893ee5aa786187de78ebf6ae93ef8b9c343c022
     files:
-    - from: kubectl-netdoctor_v0.1.1_windows_amd64/kubectl-netdoctor.exe
+    - from: kubectl-netdoctor_v0.1.2_windows_amd64/kubectl-netdoctor.exe
       to: .
-    - from: kubectl-netdoctor_v0.1.1_windows_amd64/LICENSE
+    - from: kubectl-netdoctor_v0.1.2_windows_amd64/LICENSE
       to: .
     bin: kubectl-netdoctor.exe
