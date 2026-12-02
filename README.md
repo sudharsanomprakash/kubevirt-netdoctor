@@ -127,7 +127,7 @@ Download the archive for your platform from the
 it against `checksums.txt`, and put `kubectl-netdoctor` on your `PATH`:
 
 ```sh
-VERSION=v0.1.0 OS=linux ARCH=amd64   # or darwin/arm64, linux/arm64, ...
+VERSION=v0.1.2 OS=linux ARCH=amd64   # or darwin/arm64, linux/arm64, ...
 curl -LO https://github.com/sudharsanomprakash/kubevirt-netdoctor/releases/download/$VERSION/kubectl-netdoctor_${VERSION}_${OS}_${ARCH}.tar.gz
 curl -LO https://github.com/sudharsanomprakash/kubevirt-netdoctor/releases/download/$VERSION/checksums.txt
 sha256sum --ignore-missing -c checksums.txt   # macOS: shasum -a 256 --ignore-missing -c checksums.txt
