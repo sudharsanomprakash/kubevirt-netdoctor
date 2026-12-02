@@ -218,3 +218,28 @@ func TestBondMemberLinkDownBeforeMII(t *testing.T) {
 		}
 	}
 }
+
+// A bridge whose details could not be read must not be reported as "not a
+// Linux bridge"; an uplink without details is kept and flagged.
+func TestLinuxBridgeDetailsUnavailable(t *testing.T) {
+	topo := withNAD(t, `{"type":"bridge","bridge":"br1"}`, "")
+	s := &host.Snapshot{NodeName: "worker-1", Sources: ok(host.SourceLinks), Interfaces: []host.Interface{
+		{Name: "br1", AdminUp: true, OperState: "UP", DetailsUnavailable: true},
+	}}
+	p := only(t, Correlate(topo, s))
+	if p.DeviceState != Unknown || !strings.Contains(p.DeviceReason, "could not be read") {
+		t.Errorf("bridge without details: %+v", p)
+	}
+
+	s.Interfaces = []host.Interface{
+		{Name: "br1", Kind: "bridge", AdminUp: true, OperState: "UP", Bridge: &host.BridgeInfo{VLANFiltering: true}},
+		{Name: "bond0", Master: "br1", AdminUp: true, OperState: "UP", DetailsUnavailable: true},
+	}
+	p = only(t, Correlate(topo, s))
+	if p.DeviceState != Found || len(p.Uplinks) != 1 || p.Uplinks[0].Bond != nil {
+		t.Fatalf("path: %+v", p)
+	}
+	if !strings.Contains(strings.Join(p.Notes, "\n"), "detailed link attributes of bond0 could not be read") {
+		t.Errorf("notes: %q", p.Notes)
+	}
+}

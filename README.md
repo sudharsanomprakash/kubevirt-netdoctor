@@ -420,8 +420,12 @@ findings and partial results instead of failures.
   `bridge -j vlan show`, `ip -j netns list`, `ovs-vsctl --format=json list Bridge|Port|Interface` (selected
   columns), `ovs-appctl bond/show`, `ovs-appctl lacp/show` and
   `ovs-ofctl dump-flows <bridge>`, and reads `/proc/net/bonding/*`. Commands are executed
-  directly (never through a shell), no user input becomes an argument, and the only
-  dynamic argument (an OVS bridge name read from OVSDB) is validated first.
+  directly (never through a shell), no user input becomes an argument, and the
+  dynamic arguments (an OVS bridge name read from OVSDB, and interface names read from
+  `ip -j link show`) are validated first. If `ip -j -d link show` fails (some iproute2
+  builds crash on one device type), the collector falls back to `ip -j link show` plus
+  `ip -j -d link show dev <name>` per interface. Interfaces whose details still cannot be
+  read are listed under the `link-details` source and excluded from type-dependent checks.
 - **Least privilege.** Link, address, route, neighbor and bridge VLAN state is readable as an
   unprivileged user. OVS (database and `ovs-vswitchd` control sockets) and
   `/proc/net/bonding` typically need root or membership in the group owning the OVS
