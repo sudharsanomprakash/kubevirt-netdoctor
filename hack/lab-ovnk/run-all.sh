@@ -60,14 +60,19 @@ phase_setup() {
 }
 
 phase_cluster() {
-	if kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
+	if [ -e "$STATE/cluster-ok" ] && kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
 		LOG "kind cluster $CLUSTER exists"
 		return 0
 	fi
+	# A cluster left by a failed run is rebuilt from scratch.
+	kind get clusters 2>/dev/null | grep -qx "$CLUSTER" && kind delete cluster --name "$CLUSTER"
 	[ -d "$OVN_SRC" ] || git clone --depth 1 https://github.com/ovn-kubernetes/ovn-kubernetes "$OVN_SRC" || return 1
+	# kind.sh loads -ov images into the nodes from the local image store; it does not pull.
+	docker pull -q "$OVN_IMAGE" || return 1
 	LOG "kind + OVN-Kubernetes ($OVN_IMAGE) + Multus + KubeVirt (about 15-20 minutes)"
 	(cd "$OVN_SRC/contrib" && ./kind.sh -ov "$OVN_IMAGE" -mne -ikv -wk 2) || return 1
 	kubectl get nodes -o wide
+	touch "$STATE/cluster-ok"
 }
 
 nodes() { kind get nodes --name "$CLUSTER" | sort; }
