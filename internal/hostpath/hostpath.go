@@ -22,8 +22,15 @@ const (
 	KindLinuxBridge = "LinuxBridge"
 	KindOVS         = "OVS"
 	KindMacvlan     = "Macvlan"
+	// KindOVNLocalnet is an OVN-Kubernetes localnet secondary network: the
+	// pod port is on br-int and traffic leaves through the OVS bridge that
+	// ovn-bridge-mappings assigns to the NAD's physical network.
+	KindOVNLocalnet = "OVNLocalnet"
+	// KindOVNOverlay is an OVN-Kubernetes layer2 or layer3 secondary
+	// network, which leaves the node through the Geneve overlay.
+	KindOVNOverlay = "OVNOverlay"
 	// KindNotModeled covers CNI plugins whose host data path netdoctor does
-	// not interpret (SR-IOV, host-device, OVN-Kubernetes overlays, ...).
+	// not interpret (SR-IOV, host-device, Kube-OVN, ...).
 	KindNotModeled = "NotModeled"
 	// KindUnresolved means the NAD or its configuration is unavailable.
 	KindUnresolved = "Unresolved"
@@ -58,15 +65,27 @@ type NetworkPath struct {
 	DeclaredVLAN   *int               `json:"declaredVlan,omitempty"`
 	DeclaredTrunks []multus.VLANRange `json:"declaredTrunks,omitempty"`
 	DeclaredMTU    *int               `json:"declaredMtu,omitempty"`
+	// PhysicalNetwork is the OVN-Kubernetes localnet physical network
+	// (NAD "physicalNetworkName", or the network name by default).
+	PhysicalNetwork string `json:"physicalNetwork,omitempty"`
+	// MappingState says whether the node's ovn-bridge-mappings maps
+	// PhysicalNetwork to a bridge (OVN localnet only). When Found,
+	// DeclaredDevice holds the mapped bridge.
+	MappingState string `json:"mappingState,omitempty"`
+	// PatchPort is the port ovn-controller created on the mapped bridge for
+	// this network's localnet port (OVN localnet only).
+	PatchPort string `json:"patchPort,omitempty"`
 
 	DeviceState string `json:"deviceState"`
 	// DeviceReason explains a Missing or Unknown device state.
 	DeviceReason string      `json:"deviceReason,omitempty"`
 	Device       *DeviceView `json:"device,omitempty"`
-	// PodPort is the OVS port created for this attachment (OVS only).
+	// PodPort is the OVS port created for this attachment (OVS and
+	// OVN-Kubernetes).
 	PodPortState string `json:"podPortState"`
 	// PodPortIdentification says how strongly the pod port could be
-	// identified (OVS only): PodUID, InterfaceName or Unavailable.
+	// identified (OVS and OVN-Kubernetes): PodUID, InterfaceName or
+	// Unavailable.
 	PodPortIdentification string       `json:"podPortIdentification,omitempty"`
 	PodPort               *OVSPortView `json:"podPort,omitempty"`
 	Uplinks               []Uplink     `json:"uplinks,omitempty"`
@@ -192,6 +211,8 @@ func correlateNetwork(n topology.NetworkPath, snap *host.Snapshot, podUID string
 		p.Kind = KindOVS
 		p.DeclaredDevice = prim.Bridge
 		correlateOVS(&p, n, snap, podUID)
+	case multus.OVNKubernetesPlugin:
+		correlateOVNKubernetes(&p, n, prim, snap, podUID)
 	case "macvlan", "ipvlan":
 		p.Kind = KindMacvlan
 		p.DeclaredDevice = prim.Master

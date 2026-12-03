@@ -11,6 +11,14 @@ report schema; such changes are called out here.
 
 ### Added
 
+- OVN-Kubernetes secondary networks (experimental, synthetic fixtures only): NAD
+  `physicalNetworkName` and `vlanID` parsing; `host collect` reads `ovn-bridge-mappings`
+  from the Open_vSwitch table (new `ovs-system` source); localnet networks are resolved
+  to the mapped OVS bridge, its uplinks and the ovn-controller patch port; the `br-int`
+  port of localnet, layer2 and layer3 attachments is identified by pod UID and NAD key.
+  New findings `OVNK_BRIDGE_MAPPING_MISSING` and `OVNK_PORT_MISSING`; `VLAN_MISMATCH`,
+  `MTU_MISMATCH` and `HOST_INTERFACE_MISSING` apply to localnet paths.
+
 - `kubectl netdoctor topology`: graph of the VM network path with every relationship
   labeled Observed, Declared or Inferred, plus explicit gaps and absences.
 - `kubectl netdoctor diagnose`: all rules, with `--host-snapshot`, `--expectations` and

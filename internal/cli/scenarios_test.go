@@ -219,6 +219,57 @@ func TestDiagnoseScenarios(t *testing.T) {
 			args: []string{"vm/db-03"}, wantIDs: []string{"VLAN_MISMATCH"}, golden: "diagnose-ovs-internal-port.json",
 		},
 		{
+			name: "ovn-kubernetes localnet and layer2 healthy", fixture: "ovnk-localnet-running.yaml", snapshot: "worker-4-ovnk.json",
+			args: []string{"vm/erp-04", "-o", "text"}, golden: "diagnose-ovnk-healthy.txt",
+		},
+		{
+			name: "ovn-kubernetes localnet healthy (json)", fixture: "ovnk-localnet-running.yaml", snapshot: "worker-4-ovnk.json",
+			args: []string{"vm/erp-04"}, wantIDs: nil, golden: "diagnose-ovnk-healthy.json",
+		},
+		{
+			name: "ovn-kubernetes bridge mapping missing", fixture: "ovnk-localnet-running.yaml", snapshot: "worker-4-ovnk.json",
+			mutate: func(s *host.Snapshot) { delete(s.OVS.OVNBridgeMappings, "physnet-tenant") },
+			args:   []string{"vm/erp-04"}, wantIDs: []string{"OVNK_BRIDGE_MAPPING_MISSING"}, golden: "diagnose-ovnk-mapping-missing.json",
+		},
+		{
+			name: "ovn-kubernetes mapped bridge missing", fixture: "ovnk-localnet-running.yaml", snapshot: "worker-4-ovnk.json",
+			mutate: func(s *host.Snapshot) { s.OVS.OVNBridgeMappings["physnet-tenant"] = "br-vlan" },
+			args:   []string{"vm/erp-04"}, wantIDs: []string{"HOST_INTERFACE_MISSING"}, golden: "diagnose-ovnk-bridge-missing.json",
+		},
+		{
+			name: "ovn-kubernetes br-int port missing", fixture: "ovnk-localnet-running.yaml", snapshot: "worker-4-ovnk.json",
+			// The localnet port now belongs to another pod.
+			mutate: func(s *host.Snapshot) {
+				s.OVS.FindInterface("7a1c2e9b4f0e1d2").ExternalIDs["iface-id-ver"] = "4c2a7e10-0000-4000-8000-0000000000ff"
+			},
+			args: []string{"vm/erp-04"}, wantIDs: []string{"OVNK_PORT_MISSING"}, golden: "diagnose-ovnk-port-missing.json",
+		},
+		{
+			name: "ovn-kubernetes localnet uplink does not carry the VLAN", fixture: "ovnk-localnet-running.yaml", snapshot: "worker-4-ovnk.json",
+			mutate: func(s *host.Snapshot) { ovsPort(s, "ens4").Trunks = []int{100, 110} },
+			args:   []string{"vm/erp-04"}, wantIDs: []string{"VLAN_MISMATCH"}, golden: "diagnose-ovnk-vlan-mismatch.json",
+		},
+		{
+			name: "ovn-kubernetes localnet uplink MTU below NAD MTU", fixture: "ovnk-localnet-running.yaml", snapshot: "worker-4-ovnk.json",
+			mutate: func(s *host.Snapshot) { s.OVS.FindInterface("ens4").MTU = intp(1400) },
+			args:   []string{"vm/erp-04"}, wantIDs: []string{"MTU_MISMATCH"}, golden: "diagnose-ovnk-mtu-mismatch.json",
+		},
+		{
+			name: "ovn-kubernetes snapshot without bridge mappings", fixture: "ovnk-localnet-running.yaml", snapshot: "worker-4-ovnk.json",
+			// Snapshots taken by netdoctor v0.1.2 and earlier have no ovs-system source.
+			mutate: func(s *host.Snapshot) {
+				s.OVS.OVNBridgeMappings = nil
+				var kept []host.SourceStatus
+				for _, src := range s.Sources {
+					if src.Name != host.SourceOVSSystem {
+						kept = append(kept, src)
+					}
+				}
+				s.Sources = kept
+			},
+			args: []string{"vm/erp-04"}, wantIDs: []string{"TOPOLOGY_INCOMPLETE"}, golden: "diagnose-ovnk-no-mappings.json",
+		},
+		{
 			name: "missing NAD without host data", fixture: "nad-missing-scheduling.yaml",
 			args:    []string{"vm/app-03", "--destination", "192.0.2.50"},
 			wantIDs: []string{"LAUNCHER_POD_MISSING", "NAD_NOT_FOUND", "TOPOLOGY_INCOMPLETE", "VMI_NOT_RUNNING"},
@@ -296,6 +347,7 @@ func TestTopologyScenarios(t *testing.T) {
 		{"secondary-only VM keeps launcher cluster interface", "ovs-secondary-only.yaml", "", "topology-secondary-only.txt", []string{"vm/app-07", "-n", "apps"}},
 		{"ovs topology dot", "ovs-vlan-running.yaml", "worker-2-ovs.json", "topology-ovs.dot", []string{"vm/db-03", "-o", "dot"}},
 		{"ovs topology mermaid", "ovs-vlan-running.yaml", "worker-2-ovs.json", "topology-ovs.mmd", []string{"vm/db-03", "-o", "mermaid"}},
+		{"ovn-kubernetes topology", "ovnk-localnet-running.yaml", "worker-4-ovnk.json", "topology-ovnk.txt", []string{"vm/erp-04"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

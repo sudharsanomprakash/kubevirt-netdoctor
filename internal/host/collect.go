@@ -77,6 +77,7 @@ var (
 	cmdOVSBridges  = []string{"ovs-vsctl", "--format=json", "--data=json", "--columns=_uuid,name,ports,fail_mode,datapath_type", "list", "Bridge"}
 	cmdOVSPorts    = []string{"ovs-vsctl", "--format=json", "--data=json", "--columns=_uuid,name,interfaces,tag,trunks,vlan_mode,bond_mode,lacp,external_ids", "list", "Port"}
 	cmdOVSIfaces   = []string{"ovs-vsctl", "--format=json", "--data=json", "--columns=_uuid,name,type,ofport,admin_state,link_state,mtu,mac_in_use,error,external_ids", "list", "Interface"}
+	cmdOVSSystem   = []string{"ovs-vsctl", "--format=json", "--data=json", "--columns=external_ids", "list", "Open_vSwitch"}
 	cmdOVSBondShow = []string{"ovs-appctl", "bond/show"}
 	cmdOVSLACPShow = []string{"ovs-appctl", "lacp/show"}
 )
@@ -377,6 +378,21 @@ func (c *collector) collectOVS(flows bool) {
 	}
 	c.snap.OVS = ovs
 	c.record(SourceOVSDB, StatusOK, nil, "")
+
+	if out, ok := c.run(SourceOVSSystem, cmdOVSSystem); ok {
+		mappings, warnings, err := ParseOVSSystem(out)
+		switch {
+		case err != nil:
+			c.record(SourceOVSSystem, StatusFailed, cmdOVSSystem, err.Error())
+		default:
+			ovs.OVNBridgeMappings = mappings
+			msg := strings.Join(warnings, "; ")
+			if mappings == nil {
+				msg = OVNBridgeMappingsKey + " is not set"
+			}
+			c.record(SourceOVSSystem, StatusOK, cmdOVSSystem, msg)
+		}
+	}
 
 	if out, ok := c.run(SourceOVSBonds, cmdOVSBondShow); ok {
 		ovs.Bonds = ParseOVSBondShow(out)

@@ -1,0 +1,38 @@
+Topology:  VirtualMachine demo/erp-04
+VMI:       phase=Running  node=worker-4
+Launcher:  virt-launcher-erp-04-x7k2p
+Host:      snapshot of node worker-4 collected 2026-01-01T00:00:00Z
+
+network default {binding=masquerade, source=pod}
+  +- realized-as -> GuestInterface demo/erp-04/default {infoSource=domain, guest-agent, interfaceName=enp1s0, ips=10.128.2.44, mac=02:00:00:00:00:44}  [Observed] VMI status.interfaces
+  |  +- bound-to -> PodInterface demo/virt-launcher-erp-04-x7k2p/eth0 {ips=10.128.2.44, mac=0a:58:0a:80:02:2c, network=ovn-kubernetes}  [Inferred] masquerade binding: guest traffic is NATed to the pod interface address
+  |  |  +- member-of -> ClusterNetwork ovn-kubernetes  [Declared] pod network (primary CNI)
+  +- attached-via -> PodInterface demo/virt-launcher-erp-04-x7k2p/eth0 {ips=10.128.2.44, mac=0a:58:0a:80:02:2c, network=ovn-kubernetes}  [Observed] matched by defaultFlag (shown above)
+
+network tenant {binding=bridge, source=multus}
+  +- realized-as -> GuestInterface demo/erp-04/tenant {infoSource=domain, guest-agent, multus-status, interfaceName=enp2s0, ips=198.51.100.44, mac=02:00:00:00:78:04}  [Observed] VMI status.interfaces
+  |  +- bound-to -> PodInterface demo/virt-launcher-erp-04-x7k2p/pod7a1c2e9b4f0 {ips=198.51.100.44, mac=02:00:00:00:78:04, network=demo/tenant-vlan120}  [Inferred] bridge binding: the pod interface is bridged to the guest at layer 2
+  |  |  +- created-from -> NetworkAttachmentDefinition demo/tenant-vlan120 {cni=ovn-k8s-cni-overlay(topology=localnet,physnet=physnet-tenant,vlan=120), lookup=Found}  [Observed] network-status entry names the NAD
+  |  |  |  +- uses-host-device -> OVSBridge br-tenant {mtu=1500, operState=up, type=ovs-bridge}  [Observed] physical network "physnet-tenant" is mapped to "br-tenant" by the node's ovn-bridge-mappings
+  |  |  |  |  +- uplink -> HostInterface ens4 {mtu=1500, operState=up, type=ovs-port, vlans=no tag or trunks (all VLANs)}  [Observed] host snapshot port membership
+  |  |  +- plugged-into -> OVSPort 7a1c2e9b4f0e1d2 {bridge=br-int}  [Observed] Interface external_ids iface-id-ver+k8s.ovn.org/nad
+  |  |  |  +- port-of -> OVSBridge br-int  [Observed] OVSDB Bridge.ports
+  |  |  |  |  +- patched-to -> OVSBridge br-tenant {mtu=1500, operState=up, type=ovs-bridge}  [Observed] patch port patch-tenant.vlan120_ovn_localnet_port-to-br-int (external_ids ovn-localnet-port) (shown above)
+  +- attached-via -> PodInterface demo/virt-launcher-erp-04-x7k2p/pod7a1c2e9b4f0 {ips=198.51.100.44, mac=02:00:00:00:78:04, network=demo/tenant-vlan120}  [Observed] matched by podInterfaceName (shown above)
+  +- references -> NetworkAttachmentDefinition demo/tenant-vlan120 {cni=ovn-k8s-cni-overlay(topology=localnet,physnet=physnet-tenant,vlan=120), lookup=Found}  [Declared] spec.networks[].multus.networkName (shown above)
+
+network east {binding=bridge, source=multus}
+  +- realized-as -> GuestInterface demo/erp-04/east {infoSource=domain, guest-agent, multus-status, interfaceName=enp3s0, ips=10.200.0.44, mac=02:00:00:00:e4:04}  [Observed] VMI status.interfaces
+  |  +- bound-to -> PodInterface demo/virt-launcher-erp-04-x7k2p/pod5d0b9e3a6c1 {ips=10.200.0.44, mac=02:00:00:00:e4:04, network=demo/east-l2}  [Inferred] bridge binding: the pod interface is bridged to the guest at layer 2
+  |  |  +- created-from -> NetworkAttachmentDefinition demo/east-l2 {cni=ovn-k8s-cni-overlay(topology=layer2), lookup=Found}  [Observed] network-status entry names the NAD
+  |  |  +- plugged-into -> OVSPort 5d0b9e3a6c1f2e3 {bridge=br-int}  [Observed] Interface external_ids iface-id-ver+k8s.ovn.org/nad
+  |  |  |  +- port-of -> OVSBridge br-int  [Observed] OVSDB Bridge.ports (shown above)
+  +- attached-via -> PodInterface demo/virt-launcher-erp-04-x7k2p/pod5d0b9e3a6c1 {ips=10.200.0.44, mac=02:00:00:00:e4:04, network=demo/east-l2}  [Observed] matched by podInterfaceName (shown above)
+  +- references -> NetworkAttachmentDefinition demo/east-l2 {cni=ovn-k8s-cni-overlay(topology=layer2), lookup=Found}  [Declared] spec.networks[].multus.networkName (shown above)
+
+ABSENT (0): sources were readable but did not contain these
+
+GAPS (0): not observable
+
+Provenance: Observed = reported by the Kubernetes API or host snapshot; Declared = stated by configuration; Inferred = derived from documented behavior or matching heuristics.
+Connectivity: NOT TESTED. Read-only Kubernetes API inspection plus a host snapshot of node worker-4 collected at 2026-01-01T00:00:00Z. Host state may have changed since; configuration does not prove forwarding. Guest and switch state were not observed.

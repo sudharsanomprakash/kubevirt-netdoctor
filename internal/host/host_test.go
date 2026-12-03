@@ -284,6 +284,7 @@ func allCommands() map[string]string {
 		strings.Join(cmdOVSBridges, " "):  "ovs-bridge.json",
 		strings.Join(cmdOVSPorts, " "):    "ovs-port.json",
 		strings.Join(cmdOVSIfaces, " "):   "ovs-interface.json",
+		strings.Join(cmdOVSSystem, " "):   "ovs-open-vswitch.json",
 		strings.Join(cmdOVSBondShow, " "): "ovs-bond-show.txt",
 		strings.Join(cmdOVSLACPShow, " "): "ovs-lacp-show.txt",
 		"ovs-ofctl dump-flows br-data":    "ovs-flows-br-data.txt",
@@ -327,6 +328,9 @@ func TestCollectFull(t *testing.T) {
 	}
 	if snap.OVS == nil || snap.OVS.FindBridge("br-data").Flows == nil || snap.OVS.FindBond("bond1") == nil {
 		t.Fatalf("OVS: %+v", snap.OVS)
+	}
+	if m := snap.OVS.OVNBridgeMappings; m["physnet"] != "breth0" || m["physnet-tenant"] != "br-tenant" || len(m) != 2 {
+		t.Errorf("ovn-bridge-mappings: %v", m)
 	}
 	if f := snap.OVS.FindBridge("br-secure").Flows; f == nil || f.Count != 0 {
 		t.Errorf("br-secure flows: %+v", f)
@@ -509,5 +513,44 @@ func TestInterfaceNameValidation(t *testing.T) {
 		if got := validInterfaceName(name); got != want {
 			t.Errorf("validInterfaceName(%q) = %v, want %v", name, got, want)
 		}
+	}
+}
+
+func TestParseOVNBridgeMappings(t *testing.T) {
+	got, warnings := ParseOVNBridgeMappings(" physnet:breth0, ,bad,:br-x,tenant:br:odd")
+	want := map[string]string{"physnet": "breth0", "tenant": "br:odd"}
+	if len(got) != len(want) || got["physnet"] != "breth0" || got["tenant"] != "br:odd" {
+		t.Errorf("mappings = %v, want %v", got, want)
+	}
+	if len(warnings) != 2 {
+		t.Errorf("warnings = %q, want 2 (bad, :br-x)", warnings)
+	}
+}
+
+func TestParseOVSSystem(t *testing.T) {
+	m, _, err := ParseOVSSystem(read(t, "ovs-open-vswitch.json"))
+	if err != nil || m["physnet"] != "breth0" {
+		t.Fatalf("mappings = %v, err = %v", m, err)
+	}
+	m, _, err = ParseOVSSystem([]byte(`{"data":[[["map",[["system-id","x"]]]]],"headings":["external_ids"]}`))
+	if err != nil || m != nil {
+		t.Errorf("unset key: mappings = %v, err = %v; want nil, nil", m, err)
+	}
+	if _, _, err := ParseOVSSystem([]byte(`{"data":[],"headings":["external_ids"]}`)); err == nil {
+		t.Error("an empty Open_vSwitch table must be an error")
+	}
+}
+
+func TestCollectOVSSystemUnset(t *testing.T) {
+	r := &fakeRunner{files: allCommands(), data: map[string][]byte{
+		strings.Join(cmdOVSSystem, " "): []byte(`{"data":[[["map",[]]]],"headings":["external_ids"]}`),
+	}}
+	snap, err := Collect(context.Background(), r, procFS(t), CollectOptions{Now: fixedNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, _ := snap.Source(SourceOVSSystem)
+	if src.Status != StatusOK || snap.OVS.OVNBridgeMappings != nil || !strings.Contains(src.Message, "not set") {
+		t.Errorf("source = %+v, mappings = %v", src, snap.OVS.OVNBridgeMappings)
 	}
 }

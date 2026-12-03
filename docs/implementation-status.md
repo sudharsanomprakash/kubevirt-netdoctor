@@ -37,7 +37,7 @@ early pre-release of what is validated today.
 | 5.8 eBPF runtime management | Done | Feature detection, CO-RE, bounded buffers, lost-event accounting, overhead, clean detach. Rate limiting is buffer-bound only |
 | 6 VM attribution | Done for netns/ifindex/address | Four levels; pod-UID mismatch detection. **Not tested:** migration, ifindex reuse |
 | 7 Path reconstruction | Partial | Topology graph with provenance. **Missing:** forwarding evidence per hop |
-| 8 CNI adapters | Partial | OVS and Linux bridge validated live; macvlan/ipvlan/SR-IOV/host-device partial; OVN-K and Kube-OVN designed only (proposal 0002); Calico/Cilium/Flannel route view only |
+| 8 CNI adapters | Partial | OVS and Linux bridge validated live; macvlan/ipvlan/SR-IOV/host-device partial; OVN-K localnet and br-int ports implemented, experimental, fixtures only (proposal 0002 phase 1); Kube-OVN designed only; Calico/Cilium/Flannel route view only |
 | 10 Active probes (`probe`) | Not started | |
 | 11 Correlation engine | Partial | Rules with evidence, categories and attribution. **Missing:** a unified evidence-record schema and timelines |
 | 12 CLI | Mostly done | inspect, topology, diagnose, trace, report, capabilities, version, `--fail-on`. **Missing:** `probe` |
@@ -201,7 +201,7 @@ Scenario L (noisy neighbor, burner on every CPU) after the fix:
 | --- | --- |
 | UDP/DNS, conntrack/routing, QEMU/vhost, OVS datapath hooks | Next eBPF hook groups |
 | Opt-in connectivity `probe` | Must be explicit and labeled with its origin |
-| OVN-Kubernetes / Kube-OVN adapters | Design in PR #7 |
+| OVN-Kubernetes / Kube-OVN adapters | OVN-K phase 1 (localnet, br-int ports) implemented on synthetic fixtures; needs an OpenShift/OVN-K lab run. Kube-OVN design only. |
 | Docs: per-finding reference for TRACE_* in docs/findings.md | |
 
 ## Resuming

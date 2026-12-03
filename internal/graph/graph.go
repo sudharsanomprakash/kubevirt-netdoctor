@@ -292,7 +292,7 @@ func (b *builder) hostPath(t *topology.Topology, p *hostpath.NetworkPath) {
 		switch p.Kind {
 		case hostpath.KindLinuxBridge:
 			kind = KindHostBridge
-		case hostpath.KindOVS:
+		case hostpath.KindOVS, hostpath.KindOVNLocalnet:
 			kind = KindOVSBridge
 		}
 		attrs := map[string]string{"type": p.Device.Type, "operState": p.Device.OperState, "failMode": p.Device.FailMode}
@@ -303,14 +303,26 @@ func (b *builder) hostPath(t *topology.Topology, p *hostpath.NetworkPath) {
 			attrs["vlanFiltering"] = fmt.Sprint(*p.Device.VLANFiltering)
 		}
 		devID = b.node(kind, p.Device.Name, attrs)
-		b.edge(from, devID, "uses-host-device", Declared, fmt.Sprintf("NAD config names %q; present in the host snapshot", p.DeclaredDevice))
+		if p.Kind == hostpath.KindOVNLocalnet {
+			b.edge(from, devID, "uses-host-device", Observed, fmt.Sprintf("physical network %q is mapped to %q by the node's ovn-bridge-mappings", p.PhysicalNetwork, p.DeclaredDevice))
+		} else {
+			b.edge(from, devID, "uses-host-device", Declared, fmt.Sprintf("NAD config names %q; present in the host snapshot", p.DeclaredDevice))
+		}
 	case hostpath.Missing:
 		b.absent("network %q: host device %q declared by the NAD: %s", p.Network, p.DeclaredDevice, p.DeviceReason)
 	case hostpath.Unknown:
-		b.gap("network %q: host device %q could not be checked: %s", p.Network, p.DeclaredDevice, p.DeviceReason)
+		if p.DeclaredDevice == "" {
+			b.gap("network %q: the host device could not be determined: %s", p.Network, p.DeviceReason)
+		} else {
+			b.gap("network %q: host device %q could not be checked: %s", p.Network, p.DeclaredDevice, p.DeviceReason)
+		}
+	}
+	if p.MappingState == hostpath.Missing {
+		b.absent("network %q: %s", p.Network, p.DeviceReason)
 	}
 
-	if pp := p.PodPort; pp != nil {
+	switch pp := p.PodPort; {
+	case pp != nil:
 		attrs := map[string]string{"bridge": pp.Bridge, "vlanMode": pp.VLANMode}
 		if pp.Tag != nil {
 			attrs["tag"] = fmt.Sprint(*pp.Tag)
@@ -325,11 +337,21 @@ func (b *builder) hostPath(t *topology.Topology, p *hostpath.NetworkPath) {
 				b.edge(KindPodIface+"/"+podKey(t, n.PodAttachment.Interface), portID, "plugged-into", prov, pp.MatchedBy)
 			}
 		}
-		b.edge(portID, b.node(KindOVSBridge, pp.Bridge, nil), "port-of", Observed, "OVSDB Bridge.ports")
-	} else if p.Kind == hostpath.KindOVS && p.PodPortState == hostpath.Missing {
+		if pp.Bridge != "" {
+			brID := b.node(KindOVSBridge, pp.Bridge, nil)
+			b.edge(portID, brID, "port-of", Observed, "OVSDB Bridge.ports")
+			if devID != "" && p.PatchPort != "" {
+				b.edge(brID, devID, "patched-to", Observed, fmt.Sprintf("patch port %s (external_ids ovn-localnet-port)", p.PatchPort))
+			}
+		}
+	case p.Kind == hostpath.KindOVS && p.PodPortState == hostpath.Missing:
 		b.absent("network %q: no OVS CNI port of the launcher pod exists", p.Network)
-	} else if p.Kind == hostpath.KindOVS && p.PodPortState == hostpath.Unknown {
+	case p.Kind == hostpath.KindOVS && p.PodPortState == hostpath.Unknown:
 		b.gap("network %q: the OVS CNI port of the launcher pod could not be identified", p.Network)
+	case isOVNKind(p.Kind) && p.PodPortState == hostpath.Missing:
+		b.absent("network %q: no OVN-Kubernetes br-int port of the launcher pod exists", p.Network)
+	case isOVNKind(p.Kind) && p.PodPortState == hostpath.Unknown:
+		b.gap("network %q: the OVN-Kubernetes br-int port of the launcher pod could not be identified", p.Network)
 	}
 
 	if devID == "" {
@@ -338,6 +360,10 @@ func (b *builder) hostPath(t *topology.Topology, p *hostpath.NetworkPath) {
 	for _, u := range p.Uplinks {
 		b.uplink(devID, u)
 	}
+}
+
+func isOVNKind(kind string) bool {
+	return kind == hostpath.KindOVNLocalnet || kind == hostpath.KindOVNOverlay
 }
 
 func (b *builder) uplink(parentID string, u hostpath.Uplink) {

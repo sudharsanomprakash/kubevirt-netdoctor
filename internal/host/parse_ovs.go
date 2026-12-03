@@ -127,6 +127,46 @@ func ovsMap(raw json.RawMessage) map[string]string {
 	return out
 }
 
+// ParseOVSSystem reads ovn-bridge-mappings from the Open_vSwitch table (from
+// `ovs-vsctl --format=json --data=json --columns=external_ids list
+// Open_vSwitch`). It returns nil when the key is not set. Malformed entries
+// are skipped and returned as warnings.
+func ParseOVSSystem(data []byte) (mappings map[string]string, warnings []string, err error) {
+	rows, err := decodeTable(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(rows) != 1 {
+		return nil, nil, fmt.Errorf("Open_vSwitch table has %d rows, expected 1", len(rows))
+	}
+	raw, ok := ovsMap(rows[0]["external_ids"])[OVNBridgeMappingsKey]
+	if !ok {
+		return nil, nil, nil
+	}
+	mappings, warnings = ParseOVNBridgeMappings(raw)
+	return mappings, warnings, nil
+}
+
+// ParseOVNBridgeMappings parses "physnet:bridge,physnet2:bridge2" the way
+// OVN-Kubernetes does: entries split on ",", then on the first ":".
+func ParseOVNBridgeMappings(raw string) (map[string]string, []string) {
+	out := map[string]string{}
+	var warnings []string
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		physnet, bridge, ok := strings.Cut(entry, ":")
+		if !ok || physnet == "" || bridge == "" {
+			warnings = append(warnings, fmt.Sprintf("%s entry %q is not physnet:bridge", OVNBridgeMappingsKey, entry))
+			continue
+		}
+		out[physnet] = bridge
+	}
+	return out, warnings
+}
+
 // ParseOVSDB builds the OVS model from the Bridge, Port and Interface tables
 // (each from `ovs-vsctl --format=json --data=json --columns=... list <table>`).
 func ParseOVSDB(bridges, ports, interfaces []byte) (*OVS, error) {

@@ -19,7 +19,8 @@ work is listed separately and links to proposals.
 | Linux bridge (`bridge`, `cnv-bridge`) | Host path modeled | Bridge exists and is up; VLAN filtering enabled when the NAD declares VLANs; uplinks carry the VLAN (bridge VLAN table); MTU; bonds/LACP. The pod's host veth is not identified (needs the pod network namespace). | Synthetic fixtures; real iproute2 output in network namespaces |
 | OVS CNI (`ovs`) | Host path modeled | Bridge exists; the attachment's OVS port is found by OVS CNI `external_ids` (exact with `contPodUid`, inferred by `contIface` with older OVS CNI); port tag/trunks match the NAD; uplinks carry the VLAN; MTU; OVS bonds/LACP; secure fail mode without flows. | Synthetic fixtures; one live cluster |
 | macvlan / ipvlan (`macvlan`, `ipvlan`) | Host path modeled | Parent (`master`) exists and is up; VLAN sub-interface and bond chain; MTU. | Synthetic fixtures |
-| OVN-Kubernetes secondary (`ovn-k8s-cni-overlay`) | API level | Topology (layer2/layer3/localnet) is shown. No OVN or bridge-mapping checks yet: see [proposal 0002](proposals/0002-ovn-cni-support.md). | Parsing tests |
+| OVN-Kubernetes localnet (`ovn-k8s-cni-overlay`, `topology: localnet`) | Host path modeled (experimental) | The NAD's physical network (`physicalNetworkName`, or the network name) has an entry in the node's `ovn-bridge-mappings`; the mapped OVS bridge exists; the attachment's `br-int` port is found by Interface `external_ids` `iface-id-ver` (pod UID) and `k8s.ovn.org/nad`; the ovn-controller patch port to the mapped bridge; uplinks carry the NAD's `vlanID`; MTU; OVS bonds/LACP. | Synthetic fixtures only (no OVN-Kubernetes lab yet) |
+| OVN-Kubernetes layer2 / layer3 (`ovn-k8s-cni-overlay`) | br-int port only (experimental) | The attachment's `br-int` port exists (same identification as localnet) and its MTU. The Geneve overlay and OVN logical state are not checked. | Synthetic fixtures only |
 | Kube-OVN (`kube-ovn`) | API level | No Kube-OVN resource or OVN checks yet: see [proposal 0002](proposals/0002-ovn-cni-support.md). | Parsing tests |
 | SR-IOV (`sriov`) | API level | NAD `resourceName` is shown. VF/PF state is not checked. | Parsing tests |
 | host-device (`host-device`) | API level | | Parsing tests |
@@ -50,8 +51,9 @@ Validated on one live cluster with Calico as the primary CNI.
 
 ## Planned
 
-- OVN-Kubernetes localnet, then layer2/layer3 and UDN; Kube-OVN subnets, VLANs and
-  provider networks: [proposal 0002](proposals/0002-ovn-cni-support.md).
+- OVN-Kubernetes: the `k8s.ovn.org/pod-networks` annotation, user-defined networks
+  (UDN) and OVN logical state; Kube-OVN subnets, VLANs and provider networks:
+  [proposal 0002](proposals/0002-ovn-cni-support.md).
 - SR-IOV VF/PF state.
 - Opt-in eBPF packet tracing, CNI-agnostic: [proposal 0001](proposals/0001-ebpf-trace.md).
 

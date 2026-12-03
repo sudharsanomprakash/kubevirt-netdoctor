@@ -1,0 +1,1 @@
+{"data":[[["map",[["hostname","worker-1"],["ovn-bridge-mappings","physnet:breth0,physnet-tenant:br-tenant"],["ovn-encap-type","geneve"],["system-id","5c0c3b5e-0d1f-4bde-9d6e-0d0a6b8a1c11"]]]]],"headings":["external_ids"]}

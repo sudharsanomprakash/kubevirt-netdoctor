@@ -1,0 +1,35 @@
+Target:    VirtualMachine demo/erp-04
+VM:        erp-04  runStrategy=Always  status=Running
+VMI:       erp-04  phase=Running  node=worker-4  guestAgent=Connected
+Launcher:  virt-launcher-erp-04-x7k2p  phase=Running  node=worker-4
+
+NETWORKS (3)
+  default  [pod network, binding: masquerade]
+    guest:  iface enp1s0  mac 02:00:00:00:00:44  ips 10.128.2.44  source domain, guest-agent
+    pod:    iface eth0  network ovn-kubernetes  mac 0a:58:0a:80:02:2c  ips 10.128.2.44 (Multus network-status)
+  tenant  [multus demo/tenant-vlan120, binding: bridge]
+    guest:  iface enp2s0  mac 02:00:00:00:78:04  ips 198.51.100.44  source domain, guest-agent, multus-status
+    pod:    iface pod7a1c2e9b4f0  network demo/tenant-vlan120  mac 02:00:00:00:78:04  ips 198.51.100.44 (Multus network-status)
+    nad:    found; cni ovn-k8s-cni-overlay(topology=localnet,physnet=physnet-tenant,vlan=120)
+  east  [multus demo/east-l2, binding: bridge]
+    guest:  iface enp3s0  mac 02:00:00:00:e4:04  ips 10.200.0.44  source domain, guest-agent, multus-status
+    pod:    iface pod5d0b9e3a6c1  network demo/east-l2  mac 02:00:00:00:e4:04  ips 10.200.0.44 (Multus network-status)
+    nad:    found; cni ovn-k8s-cni-overlay(topology=layer2)
+
+HOST PATH (snapshot of node worker-4, collected 2026-01-01T00:00:00Z)
+  source bonding: Skipped no Linux bonds present
+  default  [PodNetwork]
+    note: the cluster network data path is CNI-specific; netdoctor checks host routes for it with diagnose --destination
+  tenant  [OVNLocalnet br-tenant: Found]
+    physical network: physnet-tenant  (ovn-bridge-mappings: Found)
+    device: type ovs-bridge  state up  mtu 1500  1 flows
+    pod port: 7a1c2e9b4f0e1d2 on br-int  (Interface external_ids iface-id-ver+k8s.ovn.org/nad)
+    uplink: ens4 (ovs-port, up, mtu 1500, no tag or trunks (all VLANs))
+  east  [OVNOverlay]
+    pod port: 5d0b9e3a6c1f2e3 on br-int  (Interface external_ids iface-id-ver+k8s.ovn.org/nad)
+    note: OVN-Kubernetes layer2 networks leave the node through the Geneve overlay; only the br-int pod port is checked
+
+FINDINGS (0): 0 error(s), 0 warning(s), 0 info
+  No issues were found in the inspected state.
+
+Connectivity: NOT TESTED. Read-only Kubernetes API inspection plus a host snapshot of node worker-4 collected at 2026-01-01T00:00:00Z. Host state may have changed since; configuration does not prove forwarding. Guest and switch state were not observed.
