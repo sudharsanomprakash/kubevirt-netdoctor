@@ -10,9 +10,9 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/capability"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/ebpf"
 	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/testutil/fakecluster"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/capability"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/ebpf"
 )
 
 // allowExcept answers SelfSubjectAccessReviews: everything is allowed

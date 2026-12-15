@@ -13,10 +13,10 @@ import (
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/inspect"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/kube"
 	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/testutil/fakecluster"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/topology"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/inspect"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/kube"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/topology"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")

@@ -81,7 +81,7 @@ early pre-release of what is validated today.
 
 | Feature | Status | Evidence |
 | --- | --- | --- |
-| eBPF tracer: drops with kernel drop reason and location | Done | `internal/ebpf` real-kernel test `TestTraceUDPClosedPortDrop`; non-drop reasons resolved from BTF by name (`TestNonDropReasonsAcrossKernels`) so 5.17-6.0 kernels keep NO_SOCKET drops |
+| eBPF tracer: drops with kernel drop reason and location | Done | `pkg/ebpf` real-kernel test `TestTraceUDPClosedPortDrop`; non-drop reasons resolved from BTF by name (`TestNonDropReasonsAcrossKernels`) so 5.17-6.0 kernels keep NO_SOCKET drops |
 | eBPF tracer: TCP retransmits, resets sent/received, state changes | Done | `TestTraceTCPResetToClosedPort`, `TestTraceTCPRetransmitWhenPeerLinkDown` |
 | Per-interface rx/tx packet counts | Done | asserted in `TestTraceUDPClosedPortDrop` |
 | In-kernel filter (netns+ifindex, IPv4/IPv6 address) | Done | `TestTraceFilterExcludesOtherTraffic` |
@@ -177,7 +177,7 @@ Scenario L (noisy neighbor, burner on every CPU) after the fix:
 | Feature | Status | Evidence |
 | --- | --- | --- |
 | `--fail-on none|info|warning|error` on inspect/diagnose/report; exit 0 ok, 1 command error, 2 findings at threshold (report still written) | Done | `TestFailOnCLI`, `TestCheckFailOn` |
-| `report vm/x [-o json] [--bundle F.tar.gz] [--redact]`: diagnosis, topology (JSON/text/DOT/Mermaid), capabilities, inputs, SHA-256 manifest; deterministic archive; consistent IP/MAC redaction (names are not redacted) | Done | `TestReportBundleRedacted`, `TestReportJSON`, `internal/bundle` tests |
+| `report vm/x [-o json] [--bundle F.tar.gz] [--redact]`: diagnosis, topology (JSON/text/DOT/Mermaid), capabilities, inputs, SHA-256 manifest; deterministic archive; consistent IP/MAC redaction (names are not redacted) | Done | `TestReportBundleRedacted`, `TestReportJSON`, `pkg/bundle` tests |
 
 ## Documentation
 

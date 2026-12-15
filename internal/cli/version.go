@@ -6,8 +6,8 @@ import (
 	"github.com/spf13/cobra"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/output"
 	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/version"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/output"
 )
 
 func newVersionCommand(streams genericiooptions.IOStreams) *cobra.Command {

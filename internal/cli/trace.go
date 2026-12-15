@@ -16,10 +16,10 @@ import (
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/ebpf"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/host"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/output"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/traceplan"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/ebpf"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/host"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/output"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/traceplan"
 )
 
 // ---- kubectl netdoctor trace (cluster side, unprivileged) ----

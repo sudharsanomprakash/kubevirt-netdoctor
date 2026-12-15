@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/diagnose"
 	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/testutil/fakecluster"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/diagnose"
 )
 
 func TestCheckFailOn(t *testing.T) {
