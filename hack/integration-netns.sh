@@ -36,4 +36,4 @@ ip -n "$NS" route add default via 192.0.2.1 dev br1
 ip -n "$NS" route add blackhole 198.51.100.0/24
 
 cd "$(dirname "$0")/.."
-ip netns exec "$NS" env NETDOCTOR_INTEGRATION=1 NETDOCTOR_INTEGRATION_VLAN="$VLAN" go test -count=1 -run TestIntegrationCollect -v ./internal/host/
+ip netns exec "$NS" env NETDOCTOR_INTEGRATION=1 NETDOCTOR_INTEGRATION_VLAN="$VLAN" go test -count=1 -run TestIntegrationCollect -v ./pkg/host/

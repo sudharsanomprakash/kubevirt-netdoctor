@@ -33,18 +33,18 @@ Kubernetes clients loaded from the YAML fixtures in `testdata/fixtures`.
 | --- | --- |
 | `cmd/kubectl-netdoctor` | Plugin entrypoint |
 | `internal/cli` | Cobra commands, flags, golden tests |
-| `internal/kube` | Client construction and API error classification |
-| `internal/kubevirt` | VM/VMI types and virt-launcher pod discovery |
-| `internal/multus` | Multus annotations, NAD lookup, CNI config parsing |
-| `internal/topology` | Observed topology model and per-network correlation |
-| `internal/inspect` | Orchestrates read-only discovery into a topology |
-| `internal/host` | Host snapshot model, iproute2/OVS parsers, opt-in collector |
-| `internal/hostpath` | Correlates a host snapshot with the topology |
-| `internal/route` | Destination and route analysis |
-| `internal/expect` | User-declared expectations |
-| `internal/graph` | Topology graph with provenance |
-| `internal/diagnose` | Findings engine and rules |
-| `internal/output` | Text and JSON rendering |
+| `pkg/kube` | Client construction and API error classification |
+| `pkg/kubevirt` | VM/VMI types and virt-launcher pod discovery |
+| `pkg/multus` | Multus annotations, NAD lookup, CNI config parsing |
+| `pkg/topology` | Observed topology model and per-network correlation |
+| `pkg/inspect` | Orchestrates read-only discovery into a topology |
+| `pkg/host` | Host snapshot model, iproute2/OVS parsers, opt-in collector |
+| `pkg/hostpath` | Correlates a host snapshot with the topology |
+| `pkg/route` | Destination and route analysis |
+| `pkg/expect` | User-declared expectations |
+| `pkg/graph` | Topology graph with provenance |
+| `pkg/diagnose` | Findings engine and rules |
+| `pkg/output` | Text and JSON rendering |
 | `testdata/fixtures` | Synthetic cluster state used by tests |
 | `testdata/hosts` | Synthetic baseline host snapshots (scenarios mutate them in tests) |
 | `testdata/golden` | Expected CLI output |
@@ -68,7 +68,7 @@ overstating what was observed. When adding or changing a rule:
    new command needs a documented reason and an allowlist test.
 7. **Keep finding IDs stable.** They are part of the JSON contract. Document new IDs
    in `docs/findings.md`.
-8. Add unit tests in `internal/diagnose` and, where useful, a fixture plus golden test.
+8. Add unit tests in `pkg/diagnose` and, where useful, a fixture plus golden test.
 
 ## Golden files
 
