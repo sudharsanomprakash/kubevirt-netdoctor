@@ -105,10 +105,10 @@ actions per node/hour, never two nodes at once) belong here.
 
 | Seam | Where | Why it matters |
 | --- | --- | --- |
-| Stable finding IDs, categories, evidence, expected state | `internal/diagnose/finding.go`, `docs/findings.md` | The only allowed trigger for an action; `Confirmed` vs `Suspected` vs `Unavailable` gates eligibility |
-| Rules as pure functions over `diagnose.Input` | `internal/diagnose` | `Verify` can re-run a single rule after a change |
-| Versioned JSON schemas (`netdoctor/v1alpha1`, `netdoctor.host/v1alpha1`, `netdoctor.trace/v1alpha1`, `netdoctor.traceplan/v1alpha1`) | `internal/output`, `internal/host`, `internal/ebpf`, `internal/traceplan` | A diagnostic agent can publish exactly what the CLI prints |
-| Capability checks (RBAC via SelfSubjectAccessReview, node privileges) | `internal/capability`, `internal/ebpf/caps*.go` | The same mechanism verifies an action's declared permissions before execution |
+| Stable finding IDs, categories, evidence, expected state | `pkg/diagnose/finding.go`, `docs/findings.md` | The only allowed trigger for an action; `Confirmed` vs `Suspected` vs `Unavailable` gates eligibility |
+| Rules as pure functions over `diagnose.Input` | `pkg/diagnose` | `Verify` can re-run a single rule after a change |
+| Versioned JSON schemas (`netdoctor/v1alpha1`, `netdoctor.host/v1alpha1`, `netdoctor.trace/v1alpha1`, `netdoctor.traceplan/v1alpha1`) | `pkg/output`, `pkg/host`, `pkg/ebpf`, `pkg/traceplan` | A diagnostic agent can publish exactly what the CLI prints |
+| Capability checks (RBAC via SelfSubjectAccessReview, node privileges) | `pkg/capability`, `pkg/ebpf/caps*.go` | The same mechanism verifies an action's declared permissions before execution |
 | Plan/execute split with an explicit node-side step | `trace` → `host trace --plan` | Model for planned changes executed by a separately privileged component |
 | Injectable environments (`HostEnv`, `ClientFactory`) | `internal/cli` | Agents can embed the engine without the CLI |
 

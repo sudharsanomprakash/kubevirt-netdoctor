@@ -13,8 +13,8 @@ import (
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/host"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/kube"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/host"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/kube"
 )
 
 // stubRunner reports every tool except iproute2 as missing and returns

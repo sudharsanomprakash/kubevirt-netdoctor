@@ -90,21 +90,21 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-    CLI["internal/cli<br/>inspect, topology, diagnose, host collect"] --> INSPECT["internal/inspect<br/>read-only API discovery"]
-    INSPECT --> KV["internal/kubevirt<br/>VM/VMI, launcher pod"]
-    INSPECT --> MULTUS["internal/multus<br/>annotations, NADs, CNI + IPAM parsing"]
-    INSPECT --> TOPO["internal/topology<br/>per-network correlation"]
-    CLI --> HOST["internal/host<br/>snapshot model, parsers, collector"]
-    CLI --> HP["internal/hostpath<br/>snapshot ↔ topology correlation"]
-    CLI --> ROUTE["internal/route<br/>destination analysis"]
-    CLI --> EXP["internal/expect<br/>user expectations"]
-    CLI --> GRAPH["internal/graph<br/>nodes + edges with provenance"]
-    CLI --> DIAG["internal/diagnose<br/>findings engine + rules"]
-    CLI --> OUT["internal/output<br/>text / JSON / DOT / Mermaid"]
-    CLI --> EBPF["internal/ebpf<br/>CO-RE tracer, node side"]
-    CLI --> TP["internal/traceplan<br/>plans + attribution"]
-    CLI --> CAP["internal/capability<br/>discovery + access review"]
-    CLI --> BUNDLE["internal/bundle<br/>report archives, redaction"]
+    CLI["internal/cli<br/>inspect, topology, diagnose, host collect"] --> INSPECT["pkg/inspect<br/>read-only API discovery"]
+    INSPECT --> KV["pkg/kubevirt<br/>VM/VMI, launcher pod"]
+    INSPECT --> MULTUS["pkg/multus<br/>annotations, NADs, CNI + IPAM parsing"]
+    INSPECT --> TOPO["pkg/topology<br/>per-network correlation"]
+    CLI --> HOST["pkg/host<br/>snapshot model, parsers, collector"]
+    CLI --> HP["pkg/hostpath<br/>snapshot ↔ topology correlation"]
+    CLI --> ROUTE["pkg/route<br/>destination analysis"]
+    CLI --> EXP["pkg/expect<br/>user expectations"]
+    CLI --> GRAPH["pkg/graph<br/>nodes + edges with provenance"]
+    CLI --> DIAG["pkg/diagnose<br/>findings engine + rules"]
+    CLI --> OUT["pkg/output<br/>text / JSON / DOT / Mermaid"]
+    CLI --> EBPF["pkg/ebpf<br/>CO-RE tracer, node side"]
+    CLI --> TP["pkg/traceplan<br/>plans + attribution"]
+    CLI --> CAP["pkg/capability<br/>discovery + access review"]
+    CLI --> BUNDLE["pkg/bundle<br/>report archives, redaction"]
 ```
 
 Every relationship carries a provenance:

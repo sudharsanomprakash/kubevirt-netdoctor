@@ -36,7 +36,7 @@ char LICENSE[] SEC("license") = "Dual BSD/GPL";
 #define IPPROTO_ICMP 1
 #define IPPROTO_ICMPV6 58
 
-/* Event types (keep in sync with internal/ebpf/events.go). */
+/* Event types (keep in sync with pkg/ebpf/events.go). */
 #define EV_DROP 1
 #define EV_TCP_RETRANSMIT 2
 #define EV_TCP_RESET_RX 3
