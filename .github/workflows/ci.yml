@@ -77,8 +77,8 @@ jobs:
         # Object files differ between clang versions; the Go bindings
         # (types, program and map names) must not.
         run: |
-          go generate ./internal/ebpf
-          git diff --exit-code -- 'internal/ebpf/*.go'
+          go generate ./pkg/ebpf
+          git diff --exit-code -- 'pkg/ebpf/*.go'
 
   kernel:
     name: Kernel tracer (real eBPF, root)
@@ -91,7 +91,7 @@ jobs:
       - name: Kernel features
         run: uname -r && ls -l /sys/kernel/btf/vmlinux
       - name: Load the tracer and trace real traffic in network namespaces
-        run: sudo -E env "PATH=$PATH" go test -count=1 -v -run 'Trace' ./internal/ebpf ./internal/cli
+        run: sudo -E env "PATH=$PATH" go test -count=1 -v -run 'Trace' ./pkg/ebpf ./internal/cli
       - name: Node capability probe (verifier load)
         run: |
           go build -o kubectl-netdoctor ./cmd/kubectl-netdoctor

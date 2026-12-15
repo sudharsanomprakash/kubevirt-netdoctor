@@ -10,9 +10,9 @@ import (
 	"github.com/spf13/cobra"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/ebpf"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/host"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/output"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/ebpf"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/host"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/output"
 )
 
 // HostEnv is the environment the host collector runs in. Tests replace it.
