@@ -10,11 +10,11 @@ import (
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/host"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/hostpath"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/inspect"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/output"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/topology"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/host"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/hostpath"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/inspect"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/output"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/topology"
 )
 
 const defaultTimeout = 60 * time.Second

@@ -13,8 +13,8 @@ import (
 
 	"k8s.io/client-go/kubernetes/fake"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/bundle"
 	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/testutil/fakecluster"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/bundle"
 )
 
 func readBundle(t *testing.T, path string) map[string]string {

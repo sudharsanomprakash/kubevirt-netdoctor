@@ -14,10 +14,10 @@ import (
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/ebpf"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/kube"
 	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/testutil/fakecluster"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/traceplan"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/ebpf"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/kube"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/traceplan"
 )
 
 const fixturePodUID = "1a6d1f0e-0000-4000-8000-000000000003"

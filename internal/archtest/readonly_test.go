@@ -29,7 +29,7 @@ var allowedWrites = map[string]bool{
 
 func TestEngineIsReadOnly(t *testing.T) {
 	for _, pkg := range enginePackages {
-		dir := filepath.Join("..", pkg)
+		dir := filepath.Join("..", "..", "pkg", pkg)
 		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return err

@@ -9,10 +9,10 @@ import (
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/diagnose"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/output"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/topology"
 	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/version"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/diagnose"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/output"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/topology"
 )
 
 func newInspectCommand(streams genericiooptions.IOStreams, configFlags *genericclioptions.ConfigFlags, newClients ClientFactory) *cobra.Command {

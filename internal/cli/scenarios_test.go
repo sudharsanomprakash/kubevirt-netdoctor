@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/host"
 	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/testutil/fakecluster"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/host"
 )
 
 // snapshotFile loads a baseline host snapshot, applies one mutation that

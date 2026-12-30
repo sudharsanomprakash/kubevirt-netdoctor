@@ -9,9 +9,9 @@ import (
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/capability"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/ebpf"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/output"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/capability"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/ebpf"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/output"
 )
 
 func newCapabilitiesCommand(streams genericiooptions.IOStreams, configFlags *genericclioptions.ConfigFlags, newClients ClientFactory) *cobra.Command {

@@ -12,7 +12,7 @@ import (
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 
 	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/cli"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/kube"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/kube"
 )
 
 func main() {

@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/diagnose"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/diagnose"
 )
 
 // Exit codes. They are part of the CLI contract (docs/cli.md).

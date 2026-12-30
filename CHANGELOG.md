@@ -9,6 +9,11 @@ report schema; such changes are called out here.
 
 ## [Unreleased]
 
+### Changed
+
+- The diagnostic engine moved from `internal/` to `pkg/` so other Go modules can import
+  it as a library (see `docs/library.md`). The CLI and its behavior are unchanged.
+
 ### Added
 
 - OVN-Kubernetes secondary networks (experimental, synthetic fixtures only): NAD

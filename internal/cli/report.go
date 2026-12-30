@@ -12,10 +12,10 @@ import (
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/bundle"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/capability"
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/output"
 	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/version"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/bundle"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/capability"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/output"
 )
 
 // FullReport combines everything netdoctor knows about one VM.

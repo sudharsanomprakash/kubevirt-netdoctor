@@ -22,7 +22,7 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/kube"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/kube"
 )
 
 // Option customizes the fake cluster.

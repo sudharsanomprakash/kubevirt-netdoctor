@@ -37,13 +37,13 @@ fmt-check:
 verify: fmt-check vet lint race ## Every gate a change must pass before it is pushed
 
 bpf-generate: ## Recompile bpf/*.c and regenerate the Go bindings (needs clang)
-	go generate ./internal/ebpf
+	go generate ./pkg/ebpf
 
 bpf-check: ## Compile the BPF sources with -Werror without touching the committed objects
 	clang -O2 -g -Wall -Werror -target bpf -I bpf -c bpf/netdoctor.bpf.c -o /dev/null
 
 bpf-test: ## Load the tracer into the running kernel and trace real traffic in network namespaces (root)
-	go test -count=1 -v -run 'Trace' ./internal/ebpf ./internal/cli
+	go test -count=1 -v -run 'Trace' ./pkg/ebpf ./internal/cli
 
 integration: ## Host collector test against real iproute2 in a disposable netns (root)
 	./hack/integration-netns.sh

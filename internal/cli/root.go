@@ -6,7 +6,7 @@ import (
 	"k8s.io/cli-runtime/pkg/genericclioptions"
 	"k8s.io/cli-runtime/pkg/genericiooptions"
 
-	"github.com/sudharsanomprakash/kubevirt-netdoctor/internal/kube"
+	"github.com/sudharsanomprakash/kubevirt-netdoctor/pkg/kube"
 )
 
 // ClientFactory builds API clients from kubectl configuration flags. Tests
