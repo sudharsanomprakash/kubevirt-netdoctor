@@ -9,6 +9,9 @@
 #   hack/lab/create-vm.sh stop     # stop billing for CPU/RAM (disk is still billed)
 #   hack/lab/create-vm.sh start
 #   hack/lab/create-vm.sh delete   # remove the VM and its disk
+#
+# The OVN-Kubernetes lab uses the same commands with:
+#   LAB_NAME=netdoctor-ovnk LAB_SCRIPT=hack/lab-ovnk/run-all.sh hack/lab/create-vm.sh auto
 set -euo pipefail
 
 NAME="${LAB_NAME:-netdoctor-lab}"
@@ -18,6 +21,7 @@ DISK_GB="${LAB_DISK_GB:-100}"
 
 REPO="${LAB_REPO:-https://github.com/sudharsanomprakash/kubevirt-netdoctor}"
 BRANCH="${LAB_BRANCH:-main}"
+SCRIPT="${LAB_SCRIPT:-hack/lab/run-all.sh}"
 
 # Startup script for "auto": on first boot, clone the repository and run the
 # whole lab unattended; progress goes to /var/log/netdoctor-lab.log.
@@ -32,7 +36,7 @@ startup_script() {
 		git clone --depth 1 -b "$BRANCH" "$REPO" /opt/kubevirt-netdoctor
 		cd /opt/kubevirt-netdoctor
 		export HOME=/root
-		hack/lab/run-all.sh
+		$SCRIPT
 	EOF
 }
 

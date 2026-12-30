@@ -418,7 +418,8 @@ findings and partial results instead of failures.
 - **Read-only, fixed commands, no shell.** It runs only `ip -j -d link show`,
   `ip -j addr show`, `ip -j -4/-6 route show table all`, `ip -j neigh show`,
   `bridge -j vlan show`, `ip -j netns list`, `ovs-vsctl --format=json list Bridge|Port|Interface` (selected
-  columns), `ovs-appctl bond/show`, `ovs-appctl lacp/show` and
+  columns), `ovs-vsctl --format=json --columns=external_ids list Open_vSwitch` (for
+  OVN-Kubernetes `ovn-bridge-mappings`), `ovs-appctl bond/show`, `ovs-appctl lacp/show` and
   `ovs-ofctl dump-flows <bridge>`, and reads `/proc/net/bonding/*`. Commands are executed
   directly (never through a shell), no user input becomes an argument, and the
   dynamic arguments (an OVS bridge name read from OVSDB, and interface names read from
@@ -506,8 +507,9 @@ kernel. Details are in [`docs/ebpf.md`](docs/ebpf.md).
 - NAD IPAM configures the pod interface; whether the guest uses that addressing depends
   on the binding and guest configuration. Route candidates show whether guest-reported
   addresses corroborate it.
-- SR-IOV, host-device and OVN-Kubernetes secondary networks are identified but their
-  host data path is not modeled.
+- SR-IOV and host-device networks are identified but their host data path is not
+  modeled. OVN-Kubernetes support (localnet bridge mappings, `br-int` ports) is
+  experimental and validated on synthetic fixtures only; OVN logical state is not read.
 - kubernetes-nmstate `NodeNetworkState` is not yet used as a host data source.
 - A host snapshot is a point-in-time copy; state may have changed since collection.
 - Not yet validated against live clusters across KubeVirt versions.
@@ -523,9 +525,10 @@ Planned, not implemented:
   (draft).
 - Opt-in connectivity probes, clearly reported as such.
 - SR-IOV resource and VF state.
-- OVN-Kubernetes (OpenShift) localnet, overlays and user-defined networks, and Kube-OVN
+- OVN-Kubernetes (OpenShift) user-defined networks and OVN logical state, and Kube-OVN
   subnets, VLANs and provider networks: see
-  [proposal 0002](docs/proposals/0002-ovn-cni-support.md) (draft).
+  [proposal 0002](docs/proposals/0002-ovn-cni-support.md). OVN-Kubernetes localnet and
+  `br-int` port checks are implemented (experimental).
 - krew plugin index distribution.
 
 See [`docs/gap-analysis.md`](docs/gap-analysis.md) for how this compares with

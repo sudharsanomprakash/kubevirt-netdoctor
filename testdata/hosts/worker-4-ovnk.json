@@ -1,0 +1,486 @@
+{
+  "schemaVersion": "netdoctor.host/v1alpha1",
+  "nodeName": "worker-4",
+  "hostname": "worker-4",
+  "collectedAt": "2026-01-01T00:00:00Z",
+  "sources": [
+    {
+      "name": "links",
+      "status": "OK"
+    },
+    {
+      "name": "addresses",
+      "status": "OK"
+    },
+    {
+      "name": "routes",
+      "status": "OK"
+    },
+    {
+      "name": "bridge-vlans",
+      "status": "OK"
+    },
+    {
+      "name": "namespaces",
+      "status": "OK"
+    },
+    {
+      "name": "bonding",
+      "status": "Skipped",
+      "message": "no Linux bonds present"
+    },
+    {
+      "name": "ovsdb",
+      "status": "OK"
+    },
+    {
+      "name": "ovs-system",
+      "status": "OK",
+      "command": [
+        "ovs-vsctl",
+        "--format=json",
+        "--data=json",
+        "--columns=external_ids",
+        "list",
+        "Open_vSwitch"
+      ]
+    },
+    {
+      "name": "ovs-bonds",
+      "status": "OK",
+      "command": [
+        "ovs-appctl",
+        "bond/show"
+      ]
+    },
+    {
+      "name": "ovs-lacp",
+      "status": "OK",
+      "command": [
+        "ovs-appctl",
+        "lacp/show"
+      ]
+    },
+    {
+      "name": "ovs-flows",
+      "status": "OK",
+      "command": [
+        "ovs-ofctl",
+        "dump-flows",
+        "<bridge>"
+      ]
+    }
+  ],
+  "interfaces": [
+    {
+      "name": "ens3",
+      "index": 2,
+      "mtu": 1500,
+      "mac": "02:00:00:04:00:01",
+      "operState": "UP",
+      "adminUp": true,
+      "master": "ovs-system"
+    },
+    {
+      "name": "ens4",
+      "index": 3,
+      "mtu": 1500,
+      "mac": "02:00:00:04:00:02",
+      "operState": "UP",
+      "adminUp": true,
+      "master": "ovs-system"
+    },
+    {
+      "name": "ovs-system",
+      "index": 4,
+      "kind": "openvswitch",
+      "mtu": 1500,
+      "mac": "02:00:00:04:00:03",
+      "operState": "DOWN",
+      "adminUp": true
+    },
+    {
+      "name": "breth0",
+      "index": 5,
+      "kind": "openvswitch",
+      "mtu": 1500,
+      "mac": "02:00:00:04:00:01",
+      "operState": "UNKNOWN",
+      "adminUp": true,
+      "addresses": [
+        "192.0.2.14/24"
+      ]
+    },
+    {
+      "name": "br-int",
+      "index": 6,
+      "kind": "openvswitch",
+      "mtu": 1400,
+      "mac": "02:00:00:04:00:04",
+      "operState": "DOWN",
+      "adminUp": true
+    },
+    {
+      "name": "br-tenant",
+      "index": 7,
+      "kind": "openvswitch",
+      "mtu": 1500,
+      "mac": "02:00:00:04:00:02",
+      "operState": "UNKNOWN",
+      "adminUp": true
+    },
+    {
+      "name": "ovn-k8s-mp0",
+      "index": 8,
+      "kind": "openvswitch",
+      "mtu": 1400,
+      "mac": "0a:58:0a:80:02:02",
+      "operState": "UNKNOWN",
+      "adminUp": true,
+      "addresses": [
+        "10.128.2.2/23"
+      ]
+    },
+    {
+      "name": "genev_sys_6081",
+      "index": 9,
+      "kind": "geneve",
+      "mtu": 65000,
+      "mac": "02:00:00:04:00:05",
+      "operState": "UNKNOWN",
+      "adminUp": true,
+      "master": "ovs-system"
+    },
+    {
+      "name": "7a1c2e9b4f0e1d2",
+      "index": 10,
+      "kind": "veth",
+      "mtu": 1500,
+      "mac": "02:00:00:04:01:01",
+      "operState": "UP",
+      "adminUp": true,
+      "master": "ovs-system",
+      "peerNetnsId": 1
+    },
+    {
+      "name": "5d0b9e3a6c1f2e3",
+      "index": 11,
+      "kind": "veth",
+      "mtu": 1400,
+      "mac": "02:00:00:04:01:02",
+      "operState": "UP",
+      "adminUp": true,
+      "master": "ovs-system",
+      "peerNetnsId": 1
+    },
+    {
+      "name": "c0ffee12ab34cd5",
+      "index": 12,
+      "kind": "veth",
+      "mtu": 1400,
+      "mac": "02:00:00:04:01:03",
+      "operState": "UP",
+      "adminUp": true,
+      "master": "ovs-system",
+      "peerNetnsId": 1
+    }
+  ],
+  "routes": [
+    {
+      "table": "main",
+      "dst": "0.0.0.0/0",
+      "gateway": "192.0.2.1",
+      "dev": "breth0",
+      "protocol": "static",
+      "metric": 48
+    },
+    {
+      "table": "main",
+      "dst": "192.0.2.0/24",
+      "dev": "breth0",
+      "protocol": "kernel"
+    },
+    {
+      "table": "main",
+      "dst": "10.128.0.0/14",
+      "gateway": "10.128.2.1",
+      "dev": "ovn-k8s-mp0"
+    }
+  ],
+  "ovs": {
+    "bridges": [
+      {
+        "name": "br-int",
+        "failMode": "secure",
+        "datapathType": "system",
+        "ports": [
+          "br-int",
+          "ovn-k8s-mp0",
+          "patch-br-int-to-breth0_worker-4",
+          "patch-br-int-to-tenant.vlan120_ovn_localnet_port",
+          "c0ffee12ab34cd5",
+          "7a1c2e9b4f0e1d2",
+          "5d0b9e3a6c1f2e3"
+        ],
+        "flows": {
+          "count": 2140,
+          "hasNormal": false
+        }
+      },
+      {
+        "name": "breth0",
+        "ports": [
+          "breth0",
+          "ens3",
+          "patch-breth0_worker-4-to-br-int"
+        ],
+        "flows": {
+          "count": 48,
+          "hasNormal": true
+        }
+      },
+      {
+        "name": "br-tenant",
+        "ports": [
+          "br-tenant",
+          "ens4",
+          "patch-tenant.vlan120_ovn_localnet_port-to-br-int"
+        ],
+        "flows": {
+          "count": 1,
+          "hasNormal": true
+        }
+      }
+    ],
+    "ports": [
+      {
+        "name": "br-int",
+        "bridge": "br-int",
+        "interfaces": [
+          "br-int"
+        ]
+      },
+      {
+        "name": "ovn-k8s-mp0",
+        "bridge": "br-int",
+        "interfaces": [
+          "ovn-k8s-mp0"
+        ]
+      },
+      {
+        "name": "patch-br-int-to-breth0_worker-4",
+        "bridge": "br-int",
+        "interfaces": [
+          "patch-br-int-to-breth0_worker-4"
+        ]
+      },
+      {
+        "name": "patch-br-int-to-tenant.vlan120_ovn_localnet_port",
+        "bridge": "br-int",
+        "interfaces": [
+          "patch-br-int-to-tenant.vlan120_ovn_localnet_port"
+        ]
+      },
+      {
+        "name": "c0ffee12ab34cd5",
+        "bridge": "br-int",
+        "interfaces": [
+          "c0ffee12ab34cd5"
+        ]
+      },
+      {
+        "name": "7a1c2e9b4f0e1d2",
+        "bridge": "br-int",
+        "interfaces": [
+          "7a1c2e9b4f0e1d2"
+        ]
+      },
+      {
+        "name": "5d0b9e3a6c1f2e3",
+        "bridge": "br-int",
+        "interfaces": [
+          "5d0b9e3a6c1f2e3"
+        ]
+      },
+      {
+        "name": "breth0",
+        "bridge": "breth0",
+        "interfaces": [
+          "breth0"
+        ]
+      },
+      {
+        "name": "ens3",
+        "bridge": "breth0",
+        "interfaces": [
+          "ens3"
+        ]
+      },
+      {
+        "name": "patch-breth0_worker-4-to-br-int",
+        "bridge": "breth0",
+        "interfaces": [
+          "patch-breth0_worker-4-to-br-int"
+        ],
+        "externalIds": {
+          "ovn-localnet-port": "breth0_worker-4"
+        }
+      },
+      {
+        "name": "br-tenant",
+        "bridge": "br-tenant",
+        "interfaces": [
+          "br-tenant"
+        ]
+      },
+      {
+        "name": "ens4",
+        "bridge": "br-tenant",
+        "interfaces": [
+          "ens4"
+        ]
+      },
+      {
+        "name": "patch-tenant.vlan120_ovn_localnet_port-to-br-int",
+        "bridge": "br-tenant",
+        "interfaces": [
+          "patch-tenant.vlan120_ovn_localnet_port-to-br-int"
+        ],
+        "externalIds": {
+          "ovn-localnet-port": "tenant.vlan120_ovn_localnet_port"
+        }
+      }
+    ],
+    "interfaces": [
+      {
+        "name": "br-int",
+        "type": "internal",
+        "ofport": 65534,
+        "adminState": "down",
+        "linkState": "down",
+        "mtu": 1400
+      },
+      {
+        "name": "ovn-k8s-mp0",
+        "type": "internal",
+        "ofport": 2,
+        "adminState": "up",
+        "linkState": "up",
+        "mtu": 1400,
+        "externalIds": {
+          "iface-id": "k8s-worker-4"
+        }
+      },
+      {
+        "name": "patch-br-int-to-breth0_worker-4",
+        "type": "patch",
+        "ofport": 3,
+        "adminState": "up",
+        "linkState": "up"
+      },
+      {
+        "name": "patch-br-int-to-tenant.vlan120_ovn_localnet_port",
+        "type": "patch",
+        "ofport": 4,
+        "adminState": "up",
+        "linkState": "up"
+      },
+      {
+        "name": "c0ffee12ab34cd5",
+        "ofport": 5,
+        "adminState": "up",
+        "linkState": "up",
+        "mtu": 1400,
+        "externalIds": {
+          "attached_mac": "0a:58:0a:80:02:2c",
+          "iface-id": "demo_virt-launcher-erp-04-x7k2p",
+          "iface-id-ver": "4c2a7e10-0000-4000-8000-000000000003",
+          "ip_addresses": "10.128.2.44/23",
+          "sandbox": "c0ffee12ab34cd56789"
+        }
+      },
+      {
+        "name": "7a1c2e9b4f0e1d2",
+        "ofport": 6,
+        "adminState": "up",
+        "linkState": "up",
+        "mtu": 1500,
+        "externalIds": {
+          "attached_mac": "02:00:00:00:78:04",
+          "iface-id": "demo.tenant.vlan120_demo_virt-launcher-erp-04-x7k2p",
+          "iface-id-ver": "4c2a7e10-0000-4000-8000-000000000003",
+          "ip_addresses": "198.51.100.44/24",
+          "k8s.ovn.org/nad": "demo/tenant-vlan120",
+          "k8s.ovn.org/network": "tenant-vlan120",
+          "pod-if-name": "pod7a1c2e9b4f0",
+          "sandbox": "c0ffee12ab34cd56789"
+        }
+      },
+      {
+        "name": "5d0b9e3a6c1f2e3",
+        "ofport": 7,
+        "adminState": "up",
+        "linkState": "up",
+        "mtu": 1400,
+        "externalIds": {
+          "attached_mac": "02:00:00:00:e4:04",
+          "iface-id": "demo.east.l2_demo_virt-launcher-erp-04-x7k2p",
+          "iface-id-ver": "4c2a7e10-0000-4000-8000-000000000003",
+          "ip_addresses": "10.200.0.44/16",
+          "k8s.ovn.org/nad": "demo/east-l2",
+          "k8s.ovn.org/network": "east-l2",
+          "pod-if-name": "pod5d0b9e3a6c1",
+          "sandbox": "c0ffee12ab34cd56789"
+        }
+      },
+      {
+        "name": "breth0",
+        "type": "internal",
+        "ofport": 65534,
+        "adminState": "up",
+        "linkState": "up",
+        "mtu": 1500
+      },
+      {
+        "name": "ens3",
+        "ofport": 1,
+        "adminState": "up",
+        "linkState": "up",
+        "mtu": 1500
+      },
+      {
+        "name": "patch-breth0_worker-4-to-br-int",
+        "type": "patch",
+        "ofport": 2,
+        "adminState": "up",
+        "linkState": "up"
+      },
+      {
+        "name": "br-tenant",
+        "type": "internal",
+        "ofport": 65534,
+        "adminState": "up",
+        "linkState": "up",
+        "mtu": 1500
+      },
+      {
+        "name": "ens4",
+        "ofport": 1,
+        "adminState": "up",
+        "linkState": "up",
+        "mtu": 1500
+      },
+      {
+        "name": "patch-tenant.vlan120_ovn_localnet_port-to-br-int",
+        "type": "patch",
+        "ofport": 2,
+        "adminState": "up",
+        "linkState": "up"
+      }
+    ],
+    "ovnBridgeMappings": {
+      "physnet": "breth0",
+      "physnet-tenant": "br-tenant"
+    }
+  }
+}

@@ -220,6 +220,9 @@ func writeHost(p *printer, r *Report) {
 			header += " " + hp.DeclaredDevice + ": " + hp.DeviceState
 		}
 		p.line("  %s  [%s]", hp.Network, header)
+		if hp.PhysicalNetwork != "" {
+			p.line("    physical network: %s  (ovn-bridge-mappings: %s)", hp.PhysicalNetwork, dash(hp.MappingState))
+		}
 		if hp.DeviceReason != "" {
 			p.line("    %s", hp.DeviceReason)
 		}
@@ -251,7 +254,12 @@ func writeHost(p *printer, r *Report) {
 			if len(pp.Trunks) > 0 {
 				trunks = fmt.Sprintf("  trunks %v", pp.Trunks)
 			}
-			p.line("    pod port: %s on %s  tag %s%s  (%s)", pp.Name, pp.Bridge, tag, trunks, pp.MatchedBy)
+			if hp.Kind == hostpath.KindOVNLocalnet || hp.Kind == hostpath.KindOVNOverlay {
+				// OVN applies VLANs in OpenFlow; the br-int port tag is not used.
+				p.line("    pod port: %s on %s  (%s)", pp.Name, dash(pp.Bridge), pp.MatchedBy)
+			} else {
+				p.line("    pod port: %s on %s  tag %s%s  (%s)", pp.Name, pp.Bridge, tag, trunks, pp.MatchedBy)
+			}
 		} else if hp.PodPortState != hostpath.NotApplicable {
 			p.line("    pod port: %s", hp.PodPortState)
 		}

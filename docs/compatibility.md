@@ -29,7 +29,8 @@ The per-plugin detail, including which host checks exist, is in the
 | Level | CNI plugins |
 | --- | --- |
 | Host path modeled (API checks plus host snapshot correlation) | Linux bridge (`bridge`, `cnv-bridge`), OVS CNI (`ovs`), macvlan / ipvlan |
-| API level only (no host-level claims) | OVN-Kubernetes secondary (`ovn-k8s-cni-overlay`), Kube-OVN (`kube-ovn`), SR-IOV, host-device, and ptp / Calico / Cilium / Flannel as secondary plugins |
+| Host path modeled, experimental (synthetic fixtures only) | OVN-Kubernetes localnet; `br-int` port only for OVN-Kubernetes layer2/layer3 |
+| API level only (no host-level claims) | Kube-OVN (`kube-ovn`), SR-IOV, host-device, and ptp / Calico / Cilium / Flannel as secondary plugins |
 | Recognized in plugin chains | Meta plugins: `tuning`, `cnv-tuning`, `portmap`, `bandwidth`, `sbr`, `firewall`, `vrf` |
 
 Any other plugin type is parsed generically, labeled "unrecognized plugin type",

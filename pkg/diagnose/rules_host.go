@@ -29,6 +29,8 @@ const (
 	IDBondMemberDetached       = "BOND_MEMBER_DETACHED"
 	IDLACPPartnerMismatch      = "LACP_PARTNER_MISMATCH"
 	IDTopologyIncomplete       = "TOPOLOGY_INCOMPLETE"
+	IDOVNKBridgeMappingMissing = "OVNK_BRIDGE_MAPPING_MISSING"
+	IDOVNKPortMissing          = "OVNK_PORT_MISSING"
 )
 
 // HostRules evaluate a host snapshot correlated with the topology.
@@ -37,6 +39,7 @@ func HostRules() []Rule {
 		{ID: "host-snapshot", Description: "The host snapshot describes the VM's node and was fully collected", Check: checkHostSnapshot},
 		{ID: "host-interface", Description: "Host devices declared by NADs exist and are up", Check: checkHostInterfaces},
 		{ID: "ovs-port", Description: "The OVS CNI port of each attachment is on the declared bridge", Check: checkOVSPort},
+		{ID: "ovn-kubernetes", Description: "OVN-Kubernetes attachments have a bridge mapping and a br-int port", Check: checkOVNKubernetes},
 		{ID: "ovs-flows", Description: "OVS bridges in secure fail mode have flows", Check: checkOVSFlows},
 		{ID: "vlan", Description: "VLAN configuration agrees along the path", Check: checkVLAN},
 		{ID: "mtu", Description: "Host devices support the declared MTU", Check: checkMTU},
@@ -157,6 +160,17 @@ func checkHostInterfaces(in *Input) []Finding {
 	for _, p := range hostPaths(in) {
 		res := snapshotResource(in)
 		switch {
+		case p.DeviceState == hostpath.Missing && p.Kind == hostpath.KindOVNLocalnet:
+			out = append(out, Finding{
+				ID: IDHostInterfaceMissing, Severity: SeverityError, Category: Confirmed, Resource: res,
+				Summary: fmt.Sprintf("OVS bridge %q mapped for network %q does not exist on node %s", p.DeclaredDevice, p.Network, in.Snapshot.NodeName),
+				Evidence: []string{
+					fmt.Sprintf("NAD %s uses physical network %q (network %q)", nadOf(in.Topology, p.Network), p.PhysicalNetwork, p.Network),
+					p.DeviceReason,
+				},
+				Expected:   fmt.Sprintf("OVS bridge %q present (%s)", p.DeclaredDevice, host.OVNBridgeMappingsKey),
+				NextAction: "Create the bridge on the node (for example with kubernetes-nmstate) or correct " + host.OVNBridgeMappingsKey + ".",
+			})
 		case p.DeviceState == hostpath.Missing:
 			ev := []string{
 				fmt.Sprintf("NAD %s declares %q (network %q)", nadOf(in.Topology, p.Network), p.DeclaredDevice, p.Network),
@@ -214,7 +228,7 @@ func deviceNoun(kind string) string {
 	switch kind {
 	case hostpath.KindLinuxBridge:
 		return "Linux bridge"
-	case hostpath.KindOVS:
+	case hostpath.KindOVS, hostpath.KindOVNLocalnet:
 		return "OVS bridge"
 	default:
 		return "interface"
@@ -272,6 +286,81 @@ func checkOVSPort(in *Input) []Finding {
 		}
 	}
 	return out
+}
+
+func checkOVNKubernetes(in *Input) []Finding {
+	var out []Finding
+	for _, p := range hostPaths(in) {
+		if p.Kind != hostpath.KindOVNLocalnet && p.Kind != hostpath.KindOVNOverlay {
+			continue
+		}
+		nad := nadOf(in.Topology, p.Network)
+		if p.MappingState == hostpath.Missing {
+			physnetSource := `NAD "physicalNetworkName"`
+			if n := networkByName(in.Topology, p.Network); n != nil && n.NAD != nil && n.NAD.Config != nil {
+				if prim := n.NAD.Config.Primary(); prim != nil && prim.PhysicalNetworkDefaulted {
+					physnetSource = `network name; the NAD sets no "physicalNetworkName"`
+				}
+			}
+			out = append(out, Finding{
+				ID: IDOVNKBridgeMappingMissing, Severity: SeverityError, Category: Confirmed, Resource: snapshotResource(in),
+				Summary: fmt.Sprintf("Node %s has no OVN bridge mapping for physical network %q used by network %q", in.Snapshot.NodeName, p.PhysicalNetwork, p.Network),
+				Evidence: []string{
+					fmt.Sprintf("NAD %s: physical network %q (%s)", nad, p.PhysicalNetwork, physnetSource),
+					fmt.Sprintf("Open_vSwitch external_ids %s: %s", host.OVNBridgeMappingsKey, mappingsString(in.Snapshot.OVS)),
+					"without a mapping, ovn-controller does not connect the localnet port to a bridge on this node",
+				},
+				Expected:   fmt.Sprintf("an %s entry %s:<bridge> on the node", host.OVNBridgeMappingsKey, p.PhysicalNetwork),
+				NextAction: "Add the mapping on the node (for example with a kubernetes-nmstate NodeNetworkConfigurationPolicy ovn.bridge-mappings entry), or correct the NAD's physicalNetworkName.",
+			})
+		}
+		if p.PodPortState != hostpath.Missing {
+			continue
+		}
+		n := networkByName(in.Topology, p.Network)
+		attached := n != nil && n.PodAttachment != nil
+		f := Finding{
+			ID: IDOVNKPortMissing, Resource: snapshotResource(in),
+			Summary:    fmt.Sprintf("No br-int port created by OVN-Kubernetes for network %q of the launcher pod was found", p.Network),
+			Expected:   fmt.Sprintf("an OVS interface with external_ids %s=<pod UID> and %s=%s", host.OVNIfaceIDVer, host.OVNNADExternalID, nad),
+			NextAction: "Check the ovnkube-node and kubelet logs on the node for CNI ADD/DEL errors for this pod.",
+		}
+		if p.PodPortIdentification == hostpath.IdentificationUnavailable {
+			f.Severity, f.Category = SeverityWarning, Suspected
+			f.Evidence = []string{"no OVS interface on this node carries OVN-Kubernetes external_ids (iface-id); OVN-Kubernetes may not run on this node, or the collector read another OVSDB"}
+		} else {
+			f.Evidence = []string{fmt.Sprintf("searched Interface external_ids %s=%s and %s=%s",
+				host.OVNIfaceIDVer, in.Topology.Launcher.Selected.UID, host.OVNNADExternalID, nad)}
+			if attached {
+				f.Severity, f.Category = SeverityError, Confirmed
+			} else {
+				f.Severity, f.Category = SeverityWarning, Suspected
+			}
+		}
+		if attached {
+			f.Evidence = append(f.Evidence, fmt.Sprintf("Multus reports pod interface %s for this network", n.PodAttachment.Interface))
+		} else {
+			f.Evidence = append(f.Evidence, "Multus does not report this attachment either")
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+func mappingsString(ovs *host.OVS) string {
+	if ovs == nil || len(ovs.OVNBridgeMappings) == 0 {
+		return "<not set>"
+	}
+	keys := make([]string, 0, len(ovs.OVNBridgeMappings))
+	for k := range ovs.OVNBridgeMappings {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		parts[i] = k + ":" + ovs.OVNBridgeMappings[k]
+	}
+	return strings.Join(parts, ",")
 }
 
 func podIfaceOf(n *topology.NetworkPath) string {
@@ -340,7 +429,7 @@ func checkVLAN(in *Input) []Finding {
 				Summary:    fmt.Sprintf("Network %q: NAD %s configures VLAN %d, but VLAN %d is expected", n.Name, n.NAD.Ref, declared, *e.VLAN),
 				Evidence:   []string{"NAD config: " + n.NAD.Config.Summary()},
 				Expected:   fmt.Sprintf("VLAN %d (expectations file)", *e.VLAN),
-				NextAction: "Correct the NAD's \"vlan\" or the expectations file.",
+				NextAction: fmt.Sprintf("Correct the NAD's %q or the expectations file.", vlanKey(prim)),
 			})
 		}
 	}
@@ -384,7 +473,8 @@ func checkVLAN(in *Input) []Finding {
 			})
 		}
 
-		if !ok || len(p.Uplinks) == 0 || (p.Kind != hostpath.KindLinuxBridge && p.Kind != hostpath.KindOVS) {
+		ovsLike := p.Kind == hostpath.KindOVS || p.Kind == hostpath.KindOVNLocalnet
+		if !ok || len(p.Uplinks) == 0 || (p.Kind != hostpath.KindLinuxBridge && !ovsLike) {
 			continue
 		}
 		if p.Kind == hostpath.KindLinuxBridge && (p.Device == nil || p.Device.VLANFiltering == nil || !*p.Device.VLANFiltering) {
@@ -394,7 +484,7 @@ func checkVLAN(in *Input) []Finding {
 		unknown := false
 		for _, u := range p.Uplinks {
 			switch {
-			case len(u.VLANs) == 0 && p.Kind == hostpath.KindOVS:
+			case len(u.VLANs) == 0 && ovsLike:
 				carrying = append(carrying, u.Name) // no tag or trunks: OVS port carries all VLANs
 			case len(u.VLANs) == 0:
 				unknown = true
@@ -415,6 +505,14 @@ func checkVLAN(in *Input) []Finding {
 		}
 	}
 	return out
+}
+
+// vlanKey is the NAD config key that sets the access VLAN for the plugin.
+func vlanKey(p *multus.CNIPlugin) string {
+	if p.Type == multus.OVNKubernetesPlugin {
+		return "vlanID"
+	}
+	return "vlan"
 }
 
 func nadSummary(t *topology.Topology, network string) string {
@@ -525,7 +623,9 @@ func checkMTU(in *Input) []Finding {
 			continue
 		}
 		var low []string
-		if d := p.Device; d != nil && d.MTU != nil && *d.MTU < mtu && p.Kind != hostpath.KindOVS {
+		// An OVS bridge's own MTU is that of its internal port, which the
+		// attachment's traffic does not cross.
+		if d := p.Device; d != nil && d.MTU != nil && *d.MTU < mtu && p.Kind != hostpath.KindOVS && p.Kind != hostpath.KindOVNLocalnet {
 			low = append(low, fmt.Sprintf("%s %s has MTU %d", d.Type, d.Name, *d.MTU))
 		}
 		if pp := p.PodPort; pp != nil && pp.MTU != nil && *pp.MTU < mtu {

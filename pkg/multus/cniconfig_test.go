@@ -54,7 +54,26 @@ func TestParseCNIConfigValid(t *testing.T) {
 			name:        "ovn-kubernetes localnet",
 			raw:         `{"cniVersion":"0.3.1","name":"ln","type":"ovn-k8s-cni-overlay","topology":"localnet","netAttachDefName":"demo/ln"}`,
 			wantTypes:   []string{"ovn-k8s-cni-overlay"},
-			wantSummary: "ovn-k8s-cni-overlay(topology=localnet)",
+			wantSummary: "ovn-k8s-cni-overlay(topology=localnet,physnet=ln)",
+		},
+		{
+			name:        "ovn-kubernetes localnet with physical network and vlanID",
+			raw:         `{"cniVersion":"0.3.1","name":"ln","type":"ovn-k8s-cni-overlay","topology":"localnet","physicalNetworkName":"physnet-a","vlanID":120,"netAttachDefName":"demo/ln"}`,
+			wantTypes:   []string{"ovn-k8s-cni-overlay"},
+			wantSummary: "ovn-k8s-cni-overlay(topology=localnet,physnet=physnet-a,vlan=120)",
+		},
+		{
+			name:        "ovn-kubernetes layer2 has no physical network",
+			raw:         `{"cniVersion":"0.3.1","name":"l2","type":"ovn-k8s-cni-overlay","topology":"layer2","netAttachDefName":"demo/l2"}`,
+			wantTypes:   []string{"ovn-k8s-cni-overlay"},
+			wantSummary: "ovn-k8s-cni-overlay(topology=layer2)",
+		},
+		{
+			name:        "ovn-kubernetes vlanID out of range is a warning",
+			raw:         `{"cniVersion":"0.3.1","name":"ln","type":"ovn-k8s-cni-overlay","topology":"localnet","vlanID":5000}`,
+			wantTypes:   []string{"ovn-k8s-cni-overlay"},
+			wantSummary: "ovn-k8s-cni-overlay(topology=localnet,physnet=ln)",
+			wantWarn:    []string{`"vlanID" 5000 is outside the valid range`},
 		},
 		{
 			name:        "calico conflist as found on primary networks",
@@ -158,6 +177,8 @@ func TestParseCNIConfigInvalid(t *testing.T) {
 		{"type not a string", `{"cniVersion":"0.3.1","type":5}`, `"type" must be a string`},
 		{"vlan not an integer", `{"cniVersion":"0.3.1","type":"bridge","vlan":"100"}`, `"vlan" must be an integer`},
 		{"vlan out of range", `{"cniVersion":"0.3.1","type":"ovs","vlan":4095}`, "outside the valid range"},
+		{"vlanID not an integer", `{"cniVersion":"0.3.1","type":"ovn-k8s-cni-overlay","vlanID":"10"}`, `"vlanID" must be an integer`},
+		{"physicalNetworkName not a string", `{"cniVersion":"0.3.1","type":"ovn-k8s-cni-overlay","physicalNetworkName":1}`, `"physicalNetworkName" must be a string`},
 		{"ipam not an object", `{"cniVersion":"0.3.1","type":"bridge","ipam":"dhcp"}`, `"ipam" must be an object`},
 	}
 	for _, tc := range tests {
