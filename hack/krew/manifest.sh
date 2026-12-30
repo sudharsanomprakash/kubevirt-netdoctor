@@ -2,7 +2,7 @@
 # Writes the krew plugin manifest for a published release, using the
 # release's checksums.txt (archive names come from `make dist`).
 #
-#   hack/krew/manifest.sh v0.1.0 > .krew/netdoctor.yaml
+#   hack/krew/manifest.sh v0.1.0 > plugins/netdoctor.yaml
 set -euo pipefail
 VERSION="${1:?usage: $0 vX.Y.Z}"
 REPO="sudharsanomprakash/kubevirt-netdoctor"

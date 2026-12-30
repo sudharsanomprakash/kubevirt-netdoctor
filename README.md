@@ -142,12 +142,16 @@ The Linux binaries are statically linked, so the same file can be copied to a no
 
 ### krew
 
-A krew manifest is in [`.krew/netdoctor.yaml`](.krew/netdoctor.yaml). Until netdoctor is
-listed in the krew index, install it from the manifest:
+This repository is a [krew custom index](https://krew.sigs.k8s.io/docs/user-guide/custom-indexes/)
+(the manifest is [`plugins/netdoctor.yaml`](plugins/netdoctor.yaml)). netdoctor is not in
+the default krew index, whose maintainers keep it for general-purpose plugins.
 
 ```sh
-kubectl krew install --manifest-url=https://raw.githubusercontent.com/sudharsanomprakash/kubevirt-netdoctor/main/.krew/netdoctor.yaml
+kubectl krew index add netdoctor https://github.com/sudharsanomprakash/kubevirt-netdoctor.git
+kubectl krew install netdoctor/netdoctor
 ```
+
+`kubectl krew upgrade` then picks up new releases.
 
 ### From source
 
@@ -526,7 +530,6 @@ Planned, not implemented:
 - OVN-Kubernetes (OpenShift) localnet, overlays and user-defined networks, and Kube-OVN
   subnets, VLANs and provider networks: see
   [proposal 0002](docs/proposals/0002-ovn-cni-support.md) (draft).
-- krew plugin index distribution.
 
 See [`docs/gap-analysis.md`](docs/gap-analysis.md) for how this compares with
 existing tools.
