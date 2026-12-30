@@ -47,6 +47,9 @@ const (
 	SourceOVSBonds    = "ovs-bonds"
 	SourceOVSLACP     = "ovs-lacp"
 	SourceOVSFlows    = "ovs-flows"
+	// SourceOVSSystem is the Open_vSwitch table's external_ids, where
+	// OVN-Kubernetes keeps ovn-bridge-mappings.
+	SourceOVSSystem = "ovs-system"
 )
 
 // Source states.
@@ -195,6 +198,10 @@ type OVS struct {
 	Ports      []OVSPort      `json:"ports"`
 	Interfaces []OVSInterface `json:"interfaces"`
 	Bonds      []OVSBond      `json:"bonds,omitempty"`
+	// OVNBridgeMappings is the node's ovn-bridge-mappings (physical network
+	// name -> OVS bridge). Nil when the Open_vSwitch table was not read or
+	// does not set ovn-bridge-mappings; SourceOVSSystem says which.
+	OVNBridgeMappings map[string]string `json:"ovnBridgeMappings,omitempty"`
 }
 
 // OVSBridge is an OVS bridge.
@@ -267,6 +274,20 @@ const (
 	ExternalIDPodUID    = "contPodUid"
 	ExternalIDContIface = "contIface"
 	ExternalIDContNetns = "contNetns"
+)
+
+// OVN-Kubernetes keys in OVSDB external_ids.
+const (
+	// OVNBridgeMappingsKey is the Open_vSwitch table key mapping physical
+	// network names to OVS bridges ("physnet:bridge,physnet2:bridge2").
+	OVNBridgeMappingsKey = "ovn-bridge-mappings"
+	// OVNLocalnetPortKey is set on the Port external_ids of the patch ports
+	// ovn-controller creates between br-int and a mapped bridge.
+	OVNLocalnetPortKey = "ovn-localnet-port"
+	// Interface external_ids the OVN-Kubernetes CNI sets on pod ports.
+	OVNIfaceID       = "iface-id"
+	OVNIfaceIDVer    = "iface-id-ver" // the pod UID
+	OVNNADExternalID = "k8s.ovn.org/nad"
 )
 
 // NamesAgree reports whether a Kubernetes node name plausibly refers to the

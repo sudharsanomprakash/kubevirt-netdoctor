@@ -1,0 +1,343 @@
+{
+  "schemaVersion": "netdoctor/v1alpha1",
+  "kind": "DiagnosisReport",
+  "toolVersion": "dev",
+  "topology": {
+    "target": {
+      "kind": "VirtualMachine",
+      "namespace": "demo",
+      "name": "erp-04"
+    },
+    "virtualMachine": {
+      "name": "erp-04",
+      "lookup": "Found",
+      "runStrategy": "Always",
+      "printableStatus": "Running",
+      "ready": true
+    },
+    "virtualMachineInstance": {
+      "name": "erp-04",
+      "lookup": "Found",
+      "uid": "4c2a7e10-0000-4000-8000-000000000002",
+      "phase": "Running",
+      "nodeName": "worker-4",
+      "guestAgent": "Connected",
+      "conditions": [
+        {
+          "type": "AgentConnected",
+          "status": "True"
+        }
+      ],
+      "networkSpecSource": "VirtualMachineInstance"
+    },
+    "launcher": {
+      "lookup": "Found",
+      "selected": {
+        "name": "virt-launcher-erp-04-x7k2p",
+        "uid": "4c2a7e10-0000-4000-8000-000000000003",
+        "phase": "Running",
+        "nodeName": "worker-4",
+        "podIPs": [
+          "10.128.2.44"
+        ]
+      },
+      "candidates": [
+        {
+          "name": "virt-launcher-erp-04-x7k2p",
+          "uid": "4c2a7e10-0000-4000-8000-000000000003",
+          "phase": "Running",
+          "nodeName": "worker-4",
+          "podIPs": [
+            "10.128.2.44"
+          ]
+        }
+      ],
+      "selectionReason": "single active virt-launcher pod owned by the VMI",
+      "networkStatusPresent": true
+    },
+    "nodeName": "worker-4",
+    "networks": [
+      {
+        "name": "default",
+        "source": "pod",
+        "interface": {
+          "binding": "masquerade"
+        },
+        "guest": {
+          "name": "default",
+          "interfaceName": "enp1s0",
+          "mac": "02:00:00:00:00:44",
+          "ips": [
+            "10.128.2.44"
+          ],
+          "infoSource": "domain, guest-agent",
+          "podInterfaceName": "eth0"
+        },
+        "podAttachment": {
+          "networkName": "ovn-kubernetes",
+          "interface": "eth0",
+          "mac": "0a:58:0a:80:02:2c",
+          "ips": [
+            "10.128.2.44"
+          ],
+          "default": true,
+          "matchedBy": "defaultFlag"
+        }
+      },
+      {
+        "name": "tenant",
+        "source": "multus",
+        "interface": {
+          "binding": "bridge",
+          "macAddress": "02:00:00:00:78:04"
+        },
+        "guest": {
+          "name": "tenant",
+          "interfaceName": "enp2s0",
+          "mac": "02:00:00:00:78:04",
+          "ips": [
+            "198.51.100.44"
+          ],
+          "infoSource": "domain, guest-agent, multus-status",
+          "podInterfaceName": "pod7a1c2e9b4f0"
+        },
+        "podRequest": {
+          "interface": "pod7a1c2e9b4f0",
+          "mac": "02:00:00:00:78:04"
+        },
+        "podAttachment": {
+          "networkName": "demo/tenant-vlan120",
+          "interface": "pod7a1c2e9b4f0",
+          "mac": "02:00:00:00:78:04",
+          "ips": [
+            "198.51.100.44"
+          ],
+          "matchedBy": "podInterfaceName"
+        },
+        "networkAttachmentDefinition": {
+          "ref": {
+            "namespace": "demo",
+            "name": "tenant-vlan120"
+          },
+          "lookup": "Found",
+          "config": {
+            "cniVersion": "0.3.1",
+            "name": "tenant-vlan120",
+            "isList": false,
+            "plugins": [
+              {
+                "type": "ovn-k8s-cni-overlay",
+                "description": "OVN-Kubernetes secondary network",
+                "role": "interface",
+                "vlan": 120,
+                "topology": "localnet",
+                "mtu": 1500,
+                "physicalNetworkName": "physnet-tenant",
+                "netAttachDefName": "demo/tenant-vlan120"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "east",
+        "source": "multus",
+        "interface": {
+          "binding": "bridge",
+          "macAddress": "02:00:00:00:e4:04"
+        },
+        "guest": {
+          "name": "east",
+          "interfaceName": "enp3s0",
+          "mac": "02:00:00:00:e4:04",
+          "ips": [
+            "10.200.0.44"
+          ],
+          "infoSource": "domain, guest-agent, multus-status",
+          "podInterfaceName": "pod5d0b9e3a6c1"
+        },
+        "podRequest": {
+          "interface": "pod5d0b9e3a6c1",
+          "mac": "02:00:00:00:e4:04"
+        },
+        "podAttachment": {
+          "networkName": "demo/east-l2",
+          "interface": "pod5d0b9e3a6c1",
+          "mac": "02:00:00:00:e4:04",
+          "ips": [
+            "10.200.0.44"
+          ],
+          "matchedBy": "podInterfaceName"
+        },
+        "networkAttachmentDefinition": {
+          "ref": {
+            "namespace": "demo",
+            "name": "east-l2"
+          },
+          "lookup": "Found",
+          "config": {
+            "cniVersion": "0.3.1",
+            "name": "east-l2",
+            "isList": false,
+            "plugins": [
+              {
+                "type": "ovn-k8s-cni-overlay",
+                "description": "OVN-Kubernetes secondary network",
+                "role": "interface",
+                "topology": "layer2",
+                "mtu": 1400,
+                "netAttachDefName": "demo/east-l2"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "hostSnapshot": {
+    "nodeName": "worker-4",
+    "collectedAt": "2026-01-01T00:00:00Z",
+    "sources": [
+      {
+        "name": "links",
+        "status": "OK"
+      },
+      {
+        "name": "addresses",
+        "status": "OK"
+      },
+      {
+        "name": "routes",
+        "status": "OK"
+      },
+      {
+        "name": "bridge-vlans",
+        "status": "OK"
+      },
+      {
+        "name": "namespaces",
+        "status": "OK"
+      },
+      {
+        "name": "bonding",
+        "status": "Skipped",
+        "message": "no Linux bonds present"
+      },
+      {
+        "name": "ovsdb",
+        "status": "OK"
+      },
+      {
+        "name": "ovs-system",
+        "status": "OK",
+        "command": [
+          "ovs-vsctl",
+          "--format=json",
+          "--data=json",
+          "--columns=external_ids",
+          "list",
+          "Open_vSwitch"
+        ]
+      },
+      {
+        "name": "ovs-bonds",
+        "status": "OK",
+        "command": [
+          "ovs-appctl",
+          "bond/show"
+        ]
+      },
+      {
+        "name": "ovs-lacp",
+        "status": "OK",
+        "command": [
+          "ovs-appctl",
+          "lacp/show"
+        ]
+      },
+      {
+        "name": "ovs-flows",
+        "status": "OK",
+        "command": [
+          "ovs-ofctl",
+          "dump-flows",
+          "\u003cbridge\u003e"
+        ]
+      }
+    ]
+  },
+  "host": {
+    "snapshotNode": "worker-4",
+    "vmiNode": "worker-4",
+    "nodeMatch": true,
+    "paths": [
+      {
+        "network": "default",
+        "kind": "PodNetwork",
+        "deviceState": "NotApplicable",
+        "podPortState": "NotApplicable",
+        "notes": [
+          "the cluster network data path is CNI-specific; netdoctor checks host routes for it with diagnose --destination"
+        ]
+      },
+      {
+        "network": "tenant",
+        "kind": "OVNLocalnet",
+        "declaredVlan": 120,
+        "declaredMtu": 1500,
+        "physicalNetwork": "physnet-tenant",
+        "mappingState": "Missing",
+        "deviceState": "NotApplicable",
+        "deviceReason": "ovn-bridge-mappings has no entry for physical network \"physnet-tenant\"",
+        "podPortState": "Found",
+        "podPortIdentification": "PodUID",
+        "podPort": {
+          "name": "7a1c2e9b4f0e1d2",
+          "bridge": "br-int",
+          "mtu": 1500,
+          "matchedBy": "Interface external_ids iface-id-ver+k8s.ovn.org/nad"
+        }
+      },
+      {
+        "network": "east",
+        "kind": "OVNOverlay",
+        "declaredMtu": 1400,
+        "deviceState": "NotApplicable",
+        "podPortState": "Found",
+        "podPortIdentification": "PodUID",
+        "podPort": {
+          "name": "5d0b9e3a6c1f2e3",
+          "bridge": "br-int",
+          "mtu": 1400,
+          "matchedBy": "Interface external_ids iface-id-ver+k8s.ovn.org/nad"
+        },
+        "notes": [
+          "OVN-Kubernetes layer2 networks leave the node through the Geneve overlay; only the br-int pod port is checked"
+        ]
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": "OVNK_BRIDGE_MAPPING_MISSING",
+      "severity": "Error",
+      "category": "Confirmed",
+      "resource": "Node worker-4 (host snapshot)",
+      "summary": "Node worker-4 has no OVN bridge mapping for physical network \"physnet-tenant\" used by network \"tenant\"",
+      "evidence": [
+        "NAD demo/tenant-vlan120: physical network \"physnet-tenant\" (NAD \"physicalNetworkName\")",
+        "Open_vSwitch external_ids ovn-bridge-mappings: physnet:breth0",
+        "without a mapping, ovn-controller does not connect the localnet port to a bridge on this node"
+      ],
+      "expected": "an ovn-bridge-mappings entry physnet-tenant:\u003cbridge\u003e on the node",
+      "nextAction": "Add the mapping on the node (for example with a kubernetes-nmstate NodeNetworkConfigurationPolicy ovn.bridge-mappings entry), or correct the NAD's physicalNetworkName."
+    }
+  ],
+  "summary": {
+    "errors": 1,
+    "warnings": 0,
+    "info": 0,
+    "connectivity": "NotTested",
+    "scope": "Read-only Kubernetes API inspection plus a host snapshot of node worker-4 collected at 2026-01-01T00:00:00Z. Host state may have changed since; configuration does not prove forwarding. Guest and switch state were not observed."
+  }
+}

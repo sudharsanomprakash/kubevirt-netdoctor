@@ -43,7 +43,30 @@ type CNIPlugin struct {
 	TrunkVLANs []VLANRange `json:"trunkVLANs,omitempty"`
 	// IPAMConfig holds the parsed addressing configuration, when present.
 	IPAMConfig *IPAM `json:"ipamConfig,omitempty"`
+
+	// OVN-Kubernetes secondary network attributes (type ovn-k8s-cni-overlay).
+	// Its "vlanID" is stored in VLAN.
+	//
+	// PhysicalNetworkName is the localnet physical network that
+	// ovn-bridge-mappings on each node maps to an OVS bridge. OVN-Kubernetes
+	// uses the network name when "physicalNetworkName" is omitted;
+	// PhysicalNetworkDefaulted records that.
+	PhysicalNetworkName      string `json:"physicalNetworkName,omitempty"`
+	PhysicalNetworkDefaulted bool   `json:"physicalNetworkDefaulted,omitempty"`
+	// NetAttachDefName is the "namespace/name" key OVN-Kubernetes expects
+	// the NAD to have ("netAttachDefName").
+	NetAttachDefName string `json:"netAttachDefName,omitempty"`
 }
+
+// OVNKubernetesPlugin is the CNI type of OVN-Kubernetes secondary networks.
+const OVNKubernetesPlugin = "ovn-k8s-cni-overlay"
+
+// OVN-Kubernetes secondary network topologies.
+const (
+	OVNTopologyLocalnet = "localnet"
+	OVNTopologyLayer2   = "layer2"
+	OVNTopologyLayer3   = "layer3"
+)
 
 // AllowsVLAN reports whether the plugin's trunk definition includes the VLAN.
 func (p *CNIPlugin) AllowsVLAN(vlan int) bool {
@@ -174,6 +197,12 @@ func ParseCNIConfig(raw string) (*CNIConfig, error) {
 	if cfg.IsList && len(cfg.Plugins) > 1 && cfg.Plugins[0].Role == RoleMeta {
 		cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("first plugin %q is a meta plugin; meta plugins normally follow the interface plugin", cfg.Plugins[0].Type))
 	}
+	for i := range cfg.Plugins {
+		p := &cfg.Plugins[i]
+		if p.Type == OVNKubernetesPlugin && p.Topology == OVNTopologyLocalnet && p.PhysicalNetworkName == "" && cfg.Name != "" {
+			p.PhysicalNetworkName, p.PhysicalNetworkDefaulted = cfg.Name, true
+		}
+	}
 	return cfg, nil
 }
 
@@ -217,6 +246,13 @@ func parsePlugin(fields map[string]json.RawMessage) (p CNIPlugin, warnings []str
 	if p.MTU, err = optionalInt(fields, "mtu"); err != nil {
 		return p, nil, err
 	}
+	if p.Type == OVNKubernetesPlugin {
+		w, err := parseOVNKubernetes(fields, &p)
+		if err != nil {
+			return p, nil, err
+		}
+		warnings = append(warnings, w...)
+	}
 	// Linux bridge CNI uses "vlanTrunk"; OVS CNI uses "trunk".
 	for _, key := range []string{"vlanTrunk", "trunk"} {
 		raw, ok := fields[key]
@@ -245,6 +281,29 @@ func parsePlugin(fields map[string]json.RawMessage) (p CNIPlugin, warnings []str
 		warnings = append(warnings, ipamWarnings...)
 	}
 	return p, warnings, nil
+}
+
+// parseOVNKubernetes reads the OVN-Kubernetes attributes netdoctor checks
+// against the node. Key names follow OVN-Kubernetes pkg/cni/types NetConf.
+// OVN-Kubernetes treats "vlanID" 0 as unset and does not range-check it, so
+// an out-of-range value is a warning here, not an error.
+func parseOVNKubernetes(fields map[string]json.RawMessage, p *CNIPlugin) (warnings []string, err error) {
+	for key, dst := range map[string]*string{
+		"physicalNetworkName": &p.PhysicalNetworkName, "netAttachDefName": &p.NetAttachDefName,
+	} {
+		if err := optionalString(fields, key, dst); err != nil {
+			return nil, err
+		}
+	}
+	vlan, err := optionalInt(fields, "vlanID")
+	if err != nil || vlan == nil || *vlan == 0 {
+		return nil, err
+	}
+	if *vlan < 1 || *vlan > 4094 {
+		return []string{fmt.Sprintf(`"vlanID" %d is outside the valid range 1-4094`, *vlan)}, nil
+	}
+	p.VLAN = vlan
+	return nil, nil
 }
 
 func optionalString(fields map[string]json.RawMessage, key string, dst *string) error {
@@ -303,6 +362,9 @@ func (c *CNIConfig) Summary() string {
 		}
 		if p.Topology != "" {
 			attrs = append(attrs, "topology="+p.Topology)
+		}
+		if p.PhysicalNetworkName != "" {
+			attrs = append(attrs, "physnet="+p.PhysicalNetworkName)
 		}
 		if p.VLAN != nil {
 			attrs = append(attrs, fmt.Sprintf("vlan=%d", *p.VLAN))
